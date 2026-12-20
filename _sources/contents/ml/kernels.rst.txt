@@ -96,10 +96,6 @@ Kernels definitions
 
    | Default ``kernel_type = 4``
 
-   .. note::
-      ``kernel_type = 2`` (Ornstein-Uhlenbeck) and ``kernel_type = 3``
-      (Matérn class) are reserved but **not yet implemented**.
-
 .. option::  length_kernel (real)
 
    :math:`k_2` option. It defines
@@ -176,11 +172,19 @@ covariance :math:`\Sigma` built from the ``classes_for_mcd`` classes):
    d_\Sigma(\mathbf{D}^{s,a}) = \left[ \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right)^\top \Sigma^{-1} \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right) \right]^{1/2}
    :label: kMCD
 
-i.e. the same metric as the Mahalanobis kernel :math:numref:`kMAHA`. The sparse
-points are then drawn on a grid built from this distance raised to the power
-``power_mcd``. The *normalized* variant (``kernel_dump=1``) works on normalized
-Mahalanobis distances and is the recommended one, whereas ``kernel_dump=2`` uses
-the raw distances.
+i.e. the same metric as the Mahalanobis kernel :math:numref:`kMAHA` (here
+:math:`\Sigma` is the covariance of the pool, see below). The values
+:math:`d_\Sigma^{2\,p}`, :math:`p =` ``power_mcd``, are cut into :math:`M` bins of
+equal width (:math:`M =` ``np_kernel_ref`` or ``np_kernel_full``). With
+``kernel_dump=1`` a bin of :math:`n_b` atoms gives :math:`1 + \mathrm{nint}(r\,n_b/n)`
+atoms drawn at random, :math:`r` being :math:`M` minus the number of non-empty
+bins and :math:`n` the size of the pool: about :math:`M` points in all. With
+``kernel_dump=2`` each non-empty bin gives its first atom, so the number of points
+is the number of non-empty bins. ``kernel_dump=5`` is ``kernel_dump=1`` weighted
+by a linear fit of the same descriptor: the residual per atom
+:math:`|E - E_\mathrm{ZBL} - \sum_i e_i|/N` of each configuration (plus 10 % of its
+root mean square) sets how many points a bin gets and which atoms are drawn in it,
+so the points go where the linear model is worst.
 
 The CUR selections (``kernel_dump=3`` and ``kernel_dump=4``) instead rank the
 columns (atomic environments) of the atomic design matrix by their statistical
@@ -195,7 +199,18 @@ columns (atomic environments) of the atomic design matrix by their statistical
 and the columns with the largest :math:`\pi_j` are retained as sparse points
 (the :math:`\pi_j` sum to one and act as column-sampling probabilities). The
 ``kernel_dump=4`` variant biases this sampling with the Mahalanobis metric
-:math:numref:`kMCD`.
+:math:numref:`kMCD`. The scores are computed from the :math:`D \times D` matrix
+:math:`A A^\top` of the centred descriptors, never from :math:`A` itself, on at most
+``kernel_cur_max_atoms`` candidate atoms per pool.
+
+The selection is distributed over the MPI ranks: each rank keeps only the
+descriptors it computed, every sum is reduced over the ranks, and every random
+draw is a hash of ``seed`` and the atom, so the points do not depend on the number
+of ranks or on ``procs_per_file``. The pools hold the training configurations only
+(see ``kernel_points_from_test``). The points of ``database_reference`` come first in
+``kernel_matrix.dat``, then the points of ``database`` not already selected; no
+point is written twice. Details and validation: ``docs/README_sparse_points.md`` in
+the source tree.
 
 .. option::  write_kernel_matrix (logical)
 
@@ -236,8 +251,10 @@ and the columns with the largest :math:`\pi_j` are retained as sparse points
 
    -  ``kernel_dump=1`` normalized selection of sparse points using MCD/Mahalanobis distances. There are 4 parameters to set: 
       ``power_mcd``,  ``np_kernel_ref``, ``np_kernel_full`` and reference classes given by
-      ``classes_for_mcd``. Is what we advice to use. More details in the paper A. Zhong et al. 2022 
-      (refered as normalized MCD/Mahalanobis sparse points selection)
+      ``classes_for_mcd``. More details in the paper A. Zhong et al. 2022 
+      (refered as normalized MCD/Mahalanobis sparse points selection). In the tests of
+      :ref:`Choosing the sparse points<sec:kernel_sparse_choice>`, CUR (``kernel_dump=3``) gave
+      lower errors.
 
    -  ``kernel_dump=2`` draft selection of sparse points using MCD/Mahalanobis distances. There are 4 parameters to set: 
       ``power_mcd``,  ``np_kernel_ref``, ``np_kernel_full`` and reference classes given by
@@ -258,10 +275,16 @@ and the columns with the largest :math:`\pi_j` are retained as sparse points
       ``np_kernel_full``, ``classes_for_mcd`` and, optionally, ``cur_kval``,
       ``cur_rval`` and ``cur_eps``) together with ``power_mcd``.
 
+   -  ``kernel_dump=5`` the bins of ``kernel_dump=1``, weighted by the residual of a
+      linear fit of the same descriptor (``kernel_linear_pot``). Run the linear fit
+      first, in the same database and with the same descriptor and ZBL settings.
+
    .. note::
-      The CUR-based selections (``kernel_dump=3`` and ``kernel_dump=4``) require
-      the ScaLapack driver. If ``scalapack_driver=.false.`` it is switched on
-      automatically.
+      The CUR-based selections (``kernel_dump=3`` and ``kernel_dump=4``) no longer
+      need ``scalapack_driver=.true.``. When ``c`` (``np_kernel_ref`` or
+      ``np_kernel_full``) exceeds the descriptor dimension, every CUR trial
+      reconstructs the descriptors exactly and the first trial is kept: CUR is then
+      a sampling by leverage score.
 
    Default ``kernel_dump=1`` (normalized MCD/Mahalanobis selection).
 
@@ -273,7 +296,7 @@ and the columns with the largest :math:`\pi_j` are retained as sparse points
    the atomic configurations,  which  belong to these classes, are used to build the 
    sample covariance matrix used to compute MCD/Mahalanobis distance.   
 
-   Default ``classes_for_mcd= " 01 "``
+   Default ``classes_for_mcd= " 01 02"``
 
 .. option::  np_kernel_ref (integer)
 
@@ -321,7 +344,124 @@ and the columns with the largest :math:`\pi_j` are retained as sparse points
    :math:`k_1` option. Defines the error of sampling in CUR decomposition as it was introduced by  
    **REF Mahoney**. If you are nor sure about your choise, choose the default value  i.e. 1.   
 
-   Default ``cur_eps = 1.d0`` 
+   Default ``cur_eps = 1.d0``
+
+.. option::  kernel_cur_max_atoms (integer)
+
+   :math:`k_1` option. CUR selections (``kernel_dump=3`` and ``kernel_dump=4``): at most this
+   many candidate atoms per pool. Beyond it the candidates are drawn at random, class by
+   class, in proportion to the size of each class (at least one atom per class).
+
+   Default ``kernel_cur_max_atoms = 100000``
+
+.. option::  kernel_points_from_test (logical)
+
+   :math:`k_1` option. If ``.true.``, the test configurations enter the pools and the statistics
+   of the selection, as before 2026-12. If ``.false.``, only the training configurations do, and
+   no sparse point comes from the test set.
+
+   Default ``kernel_points_from_test = .false.``
+
+.. option::  kernel_write_stats (logical)
+
+   :math:`k_1` option. Writes the per-atom statistics files ``*_sigma.mcd`` and ``*_sigma.pca``.
+   Set it to ``.false.`` for large databases if these files are not needed.
+
+   Default ``kernel_write_stats = .true.``
+
+.. option::  kernel_linear_pot (character)
+
+   :math:`k_1` option. ``kernel_dump=5``: the potential file of the linear fit, e.g.
+   ``"../lin/bso4_snap1_params.pot"``.
+
+   Default ``<descriptor>_snap1_params.pot`` in the run directory 
+
+.. _sec:kernel_sparse_choice:
+
+Choosing the sparse points
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Tests on three databases (W, W-H-C and rMD17 ethanol), with the BSO4 and kACE descriptors, 4000 to
+16 000 points asked, and the PO_SCALED kernel with the same settings everywhere, not tuned
+(``docs/README_sparse_points.md`` in the source tree, §6.5):
+
+- Use CUR, ``kernel_dump=3``, by default. On W and W-H-C it gave the lowest energy error in 9 cases
+  out of 12 and the lowest force error in 10, and stayed within 5 % of the best otherwise; on ethanol
+  the three algorithms were within 3 %. It keeps fewer points for the same number asked, which makes
+  the fit and the potential cheaper.
+- The number of points matters more with large descriptors. With CUR, from 4000 to 16 000 points
+  asked, the test energy error of a W kACE kernel (:math:`D = 388`) fell from 7.4 to 5.9 meV/atom,
+  while a W BSO4 kernel (:math:`D = 55`) stayed at 6.2 to 6.3 meV/atom. Check the convergence on your
+  test set.
+- ``kernel_dump=5`` needs a linear fit first. It gave the lowest errors in two cases out of twelve
+  on W and W-H-C (W BSO4 with 4000 points, the energy only; W-H-C kACE with 16 000 points).
+- The selection takes seconds to tens of seconds, the fit minutes: choose the algorithm by the
+  errors.
+- Tune ``sigma_kernel``, ``kernel_power`` and ``lambda_krr`` for each descriptor before comparing
+  descriptors.
+
+Parallel runs and memory
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Both steps share out the configurations of the database between groups of ``procs_per_file``
+MPI ranks. A group computes the descriptors of a contiguous block of configurations (in
+:math:`k_2`, also their rows of the design matrix); the ranks of a group share the atoms of each
+configuration. The blocks have equal costs, the cost of a configuration being its number of atoms
+plus its number of fit rows (one energy, three force components per atom, six stress
+components). The output gives the share of the largest group:
+
+.. code-block:: none
+
+   ML: configurations cut into 8 groups by cost (atoms + fit rows, train configurations): largest group  12.58 % of the cost (ideal  12.50 %; same number of configurations per group:  67.07 %)
+
+.. option::  procs_per_file (integer)
+
+   :math:`k_1` and :math:`k_2` option. Number of MPI ranks that compute a configuration together.
+   With many small configurations, groups of 1 to 16 ranks are much faster than the default: the
+   selection on a W database (2933 configurations, kACE) takes 11 s on 128 ranks with
+   ``procs_per_file=1`` or ``4``, 28 s with the default; on a W-H-C database (3532
+   configurations), 22 s on 512 ranks with ``procs_per_file=4``, 91 s with the default. Keep
+   several ranks per group for configurations of thousands of atoms, and take the number of ranks
+   as a multiple of ``procs_per_file``. The sparse points do not depend on it; a fit depends on
+   it at the round-off level only.
+
+   Default: the number of MPI ranks (one group)
+
+.. option::  jacobian_chunk_gb (real)
+
+   :math:`k_2` option, linear fits too. Budget per rank, in GB, of the derivatives of the
+   descriptors and of the kernel features with respect to the positions,
+   :math:`24\,(n_\mathrm{neigh}+1)\,(D+M)` bytes per atom (:math:`n_\mathrm{neigh}` the size of
+   the neighbour arrays, :math:`D` the descriptor dimension, :math:`M` the number of sparse
+   points). Beyond it the atoms of a configuration are processed by blocks. Not with the
+   descriptors BEHLER, G2_AFS, G2_POW_SO4, G2_BISPECTRUM_SO4 and MILADY, nor when the
+   descriptors are written. ``jacobian_chunk_atoms`` > 0 sets the block size instead. The ranks
+   of a configuration take the decision together. Builds before 2026-12-20 let each rank decide,
+   and a run could stop with ``MPI_ERR_TRUNCATE`` or hang when only some of them took blocks; with
+   such a build, set ``jacobian_chunk_gb = 0``.
+
+   Default ``jacobian_chunk_gb = 2``
+
+**Memory per rank.** The selection keeps on each rank the descriptors of the atoms it computed,
+:math:`8\,D\,N_a/P` bytes (:math:`N_a` the training atoms, :math:`P` the ranks), and a few
+:math:`D \times D` matrices: about 0.5 GB per rank for :math:`2.4 \times 10^5` atoms and
+:math:`D = 1236`.
+
+The kernel fit holds the design matrix, one row per energy, force and stress component
+(:math:`N_\mathrm{obs}` rows) and one column per linear parameter and per sparse point. Use
+``scalapack_driver=.true.``: without it the whole matrix is on every rank and the solve runs on
+rank 0. With it, a rank needs about
+
+.. math::
+
+   8\, M\, N_\mathrm{obs}\, (p + 5) / P \quad \text{bytes},
+
+:math:`p` being ``procs_per_file``: each rank keeps the rows of its group, and the solve holds
+about five distributed copies of the kernel block. Add about 1 GB per rank with BSO4 and 1.5 GB
+with kACE (GB of :math:`2^{30}` bytes, as ``ML: memory`` prints them). Example: 7950 points,
+:math:`N_\mathrm{obs} = 304\,094` (W database), 32 ranks, ``procs_per_file=4``: 5.1 GB by the
+formula, a peak of 5.9 GB per rank. To fit more points, add ranks, or give each rank more memory
+(fewer ranks per node).
 
 
 

@@ -61,6 +61,8 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Kernels</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#kernels-definitions">Kernels definitions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#selections-of-kernel-sparse-points">Selections of kernel sparse points</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#choosing-the-sparse-points">Choosing the sparse points</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#parallel-runs-and-memory">Parallel runs and memory</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="system.html">Atomic systems</a></li>
@@ -199,11 +201,6 @@ It is the random-feature counterpart of the Mahalanobis kernel
 <div class="line">Default <code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">4</span></code>
 </div>
 </div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p><code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">2</span></code> (Ornstein-Uhlenbeck) and <code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">3</span></code>
-(Matérn class) are reserved but <strong>not yet implemented</strong>.</p>
-</div>
 </dd>
 </dl>
 
@@ -301,11 +298,19 @@ distance to the reference set (sample mean <span class="math notranslate nohighl
 covariance <span class="math notranslate nohighlight">\(\Sigma\)</span> built from the <code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code> classes):</p>
 <div class="math notranslate nohighlight" id="equation-kmcd">
 <span class="eqno">(7)<a class="headerlink" href="#equation-kmcd" title="Permalink to this equation"></a></span>\[d_\Sigma(\mathbf{D}^{s,a}) = \left[ \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right)^\top \Sigma^{-1} \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right) \right]^{1/2}\]</div>
-<p>i.e. the same metric as the Mahalanobis kernel <a class="reference internal" href="#equation-kmaha">(4)</a>. The sparse
-points are then drawn on a grid built from this distance raised to the power
-<code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>. The <em>normalized</em> variant (<code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code>) works on normalized
-Mahalanobis distances and is the recommended one, whereas <code class="docutils literal notranslate"><span class="pre">kernel_dump=2</span></code> uses
-the raw distances.</p>
+<p>i.e. the same metric as the Mahalanobis kernel <a class="reference internal" href="#equation-kmaha">(4)</a> (here
+<span class="math notranslate nohighlight">\(\Sigma\)</span> is the covariance of the pool, see below). The values
+<span class="math notranslate nohighlight">\(d_\Sigma^{2\,p}\)</span>, <span class="math notranslate nohighlight">\(p =\)</span> <code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>, are cut into <span class="math notranslate nohighlight">\(M\)</span> bins of
+equal width (<span class="math notranslate nohighlight">\(M =\)</span> <code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span></code> or <code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code>). With
+<code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code> a bin of <span class="math notranslate nohighlight">\(n_b\)</span> atoms gives <span class="math notranslate nohighlight">\(1 + \mathrm{nint}(r\,n_b/n)\)</span>
+atoms drawn at random, <span class="math notranslate nohighlight">\(r\)</span> being <span class="math notranslate nohighlight">\(M\)</span> minus the number of non-empty
+bins and <span class="math notranslate nohighlight">\(n\)</span> the size of the pool: about <span class="math notranslate nohighlight">\(M\)</span> points in all. With
+<code class="docutils literal notranslate"><span class="pre">kernel_dump=2</span></code> each non-empty bin gives its first atom, so the number of points
+is the number of non-empty bins. <code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code> is <code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code> weighted
+by a linear fit of the same descriptor: the residual per atom
+<span class="math notranslate nohighlight">\(|E - E_\mathrm{ZBL} - \sum_i e_i|/N\)</span> of each configuration (plus 10 % of its
+root mean square) sets how many points a bin gets and which atoms are drawn in it,
+so the points go where the linear model is worst.</p>
 <p>The CUR selections (<code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code> and <code class="docutils literal notranslate"><span class="pre">kernel_dump=4</span></code>) instead rank the
 columns (atomic environments) of the atomic design matrix by their statistical
 <strong>leverage scores</strong>. From the top-<span class="math notranslate nohighlight">\(k\)</span> right singular vectors
@@ -316,7 +321,17 @@ columns (atomic environments) of the atomic design matrix by their statistical
 <p>and the columns with the largest <span class="math notranslate nohighlight">\(\pi_j\)</span> are retained as sparse points
 (the <span class="math notranslate nohighlight">\(\pi_j\)</span> sum to one and act as column-sampling probabilities). The
 <code class="docutils literal notranslate"><span class="pre">kernel_dump=4</span></code> variant biases this sampling with the Mahalanobis metric
-<a class="reference internal" href="#equation-kmcd">(7)</a>.</p>
+<a class="reference internal" href="#equation-kmcd">(7)</a>. The scores are computed from the <span class="math notranslate nohighlight">\(D \times D\)</span> matrix
+<span class="math notranslate nohighlight">\(A A^\top\)</span> of the centred descriptors, never from <span class="math notranslate nohighlight">\(A\)</span> itself, on at most
+<code class="docutils literal notranslate"><span class="pre">kernel_cur_max_atoms</span></code> candidate atoms per pool.</p>
+<p>The selection is distributed over the MPI ranks: each rank keeps only the
+descriptors it computed, every sum is reduced over the ranks, and every random
+draw is a hash of <code class="docutils literal notranslate"><span class="pre">seed</span></code> and the atom, so the points do not depend on the number
+of ranks or on <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>. The pools hold the training configurations only
+(see <code class="docutils literal notranslate"><span class="pre">kernel_points_from_test</span></code>). The points of <code class="docutils literal notranslate"><span class="pre">database_reference</span></code> come first in
+<code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>, then the points of <code class="docutils literal notranslate"><span class="pre">database</span></code> not already selected; no
+point is written twice. Details and validation: <code class="docutils literal notranslate"><span class="pre">docs/README_sparse_points.md</span></code> in
+the source tree.</p>
 <dl class="std option">
 <dt class="sig sig-object std" id="cmdoption-arg-write_kernel_matrix">
 <span id="cmdoption-arg-write-kernel-matrix"></span><span class="sig-name descname"><span class="pre">write_kernel_matrix</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-write_kernel_matrix" title="Permalink to this definition"></a>
@@ -361,8 +376,10 @@ sparse points.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code> normalized selection of sparse points using MCD/Mahalanobis distances. There are 4 parameters to set:
 <code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>,  <code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span></code>, <code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code> and reference classes given by
-<code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code>. Is what we advice to use. More details in the paper A. Zhong et al. 2022
-(refered as normalized MCD/Mahalanobis sparse points selection)</p></li>
+<code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code>. More details in the paper A. Zhong et al. 2022
+(refered as normalized MCD/Mahalanobis sparse points selection). In the tests of
+<a class="reference internal" href="#sec-kernel-sparse-choice"><span class="std std-ref">Choosing the sparse points</span></a>, CUR (<code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code>) gave
+lower errors.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=2</span></code> draft selection of sparse points using MCD/Mahalanobis distances. There are 4 parameters to set:
 <code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>,  <code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span></code>, <code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code> and reference classes given by
 <code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code>.   More details in the paper A. Zhong et al. 2022
@@ -379,12 +396,17 @@ MCD/Mahalanobis sampling. It combines the CUR leverage scores of
 uses the same parameters as <code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code> (<code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span></code>,
 <code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code>, <code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code> and, optionally, <code class="docutils literal notranslate"><span class="pre">cur_kval</span></code>,
 <code class="docutils literal notranslate"><span class="pre">cur_rval</span></code> and <code class="docutils literal notranslate"><span class="pre">cur_eps</span></code>) together with <code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code> the bins of <code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code>, weighted by the residual of a
+linear fit of the same descriptor (<code class="docutils literal notranslate"><span class="pre">kernel_linear_pot</span></code>). Run the linear fit
+first, in the same database and with the same descriptor and ZBL settings.</p></li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The CUR-based selections (<code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code> and <code class="docutils literal notranslate"><span class="pre">kernel_dump=4</span></code>) require
-the ScaLapack driver. If <code class="docutils literal notranslate"><span class="pre">scalapack_driver=.false.</span></code> it is switched on
-automatically.</p>
+<p>The CUR-based selections (<code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code> and <code class="docutils literal notranslate"><span class="pre">kernel_dump=4</span></code>) no longer
+need <code class="docutils literal notranslate"><span class="pre">scalapack_driver=.true.</span></code>. When <code class="docutils literal notranslate"><span class="pre">c</span></code> (<code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span></code> or
+<code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code>) exceeds the descriptor dimension, every CUR trial
+reconstructs the descriptors exactly and the first trial is kept: CUR is then
+a sampling by leverage score.</p>
 </div>
 <p>Default <code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code> (normalized MCD/Mahalanobis selection).</p>
 </dd>
@@ -400,7 +422,7 @@ automatically.</p>
 classes <code class="docutils literal notranslate"><span class="pre">10</span></code> and <code class="docutils literal notranslate"><span class="pre">11</span></code>. Moreover, for the case <code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code> or <code class="docutils literal notranslate"><span class="pre">kernel_dump=2</span></code>
 the atomic configurations,  which  belong to these classes, are used to build the
 sample covariance matrix used to compute MCD/Mahalanobis distance.</p>
-<p>Default <code class="docutils literal notranslate"><span class="pre">classes_for_mcd=</span> <span class="pre">"</span> <span class="pre">01</span> <span class="pre">"</span></code></p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">classes_for_mcd=</span> <span class="pre">"</span> <span class="pre">01</span> <span class="pre">02"</span></code></p>
 </dd>
 </dl>
 
@@ -476,6 +498,141 @@ the optimal value i.e. the rank(atomic desing matrix) is used.</p>
 </dd>
 </dl>
 
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_cur_max_atoms">
+<span id="cmdoption-arg-kernel-cur-max-atoms"></span><span class="sig-name descname"><span class="pre">kernel_cur_max_atoms</span></span><span class="sig-prename descclassname"> <span class="pre">(integer)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_cur_max_atoms" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> option. CUR selections (<code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code> and <code class="docutils literal notranslate"><span class="pre">kernel_dump=4</span></code>): at most this
+many candidate atoms per pool. Beyond it the candidates are drawn at random, class by
+class, in proportion to the size of each class (at least one atom per class).</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_cur_max_atoms</span> <span class="pre">=</span> <span class="pre">100000</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_points_from_test">
+<span id="cmdoption-arg-kernel-points-from-test"></span><span class="sig-name descname"><span class="pre">kernel_points_from_test</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_points_from_test" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> option. If <code class="docutils literal notranslate"><span class="pre">.true.</span></code>, the test configurations enter the pools and the statistics
+of the selection, as before 2026-12. If <code class="docutils literal notranslate"><span class="pre">.false.</span></code>, only the training configurations do, and
+no sparse point comes from the test set.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_points_from_test</span> <span class="pre">=</span> <span class="pre">.false.</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_write_stats">
+<span id="cmdoption-arg-kernel-write-stats"></span><span class="sig-name descname"><span class="pre">kernel_write_stats</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_write_stats" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> option. Writes the per-atom statistics files <code class="docutils literal notranslate"><span class="pre">*_sigma.mcd</span></code> and <code class="docutils literal notranslate"><span class="pre">*_sigma.pca</span></code>.
+Set it to <code class="docutils literal notranslate"><span class="pre">.false.</span></code> for large databases if these files are not needed.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_write_stats</span> <span class="pre">=</span> <span class="pre">.true.</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_linear_pot">
+<span id="cmdoption-arg-kernel-linear-pot"></span><span class="sig-name descname"><span class="pre">kernel_linear_pot</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_linear_pot" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> option. <code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code>: the potential file of the linear fit, e.g.
+<code class="docutils literal notranslate"><span class="pre">"../lin/bso4_snap1_params.pot"</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">&lt;descriptor&gt;_snap1_params.pot</span></code> in the run directory</p>
+</dd>
+</dl>
+
+</section>
+<section id="choosing-the-sparse-points">
+<span id="sec-kernel-sparse-choice"></span><h2>Choosing the sparse points<a class="headerlink" href="#choosing-the-sparse-points" title="Permalink to this heading"></a>
+</h2>
+<p>Tests on three databases (W, W-H-C and rMD17 ethanol), with the BSO4 and kACE descriptors, 4000 to
+16 000 points asked, and the PO_SCALED kernel with the same settings everywhere, not tuned
+(<code class="docutils literal notranslate"><span class="pre">docs/README_sparse_points.md</span></code> in the source tree, §6.5):</p>
+<ul class="simple">
+<li><p>Use CUR, <code class="docutils literal notranslate"><span class="pre">kernel_dump=3</span></code>, by default. On W and W-H-C it gave the lowest energy error in 9 cases
+out of 12 and the lowest force error in 10, and stayed within 5 % of the best otherwise; on ethanol
+the three algorithms were within 3 %. It keeps fewer points for the same number asked, which makes
+the fit and the potential cheaper.</p></li>
+<li><p>The number of points matters more with large descriptors. With CUR, from 4000 to 16 000 points
+asked, the test energy error of a W kACE kernel (<span class="math notranslate nohighlight">\(D = 388\)</span>) fell from 7.4 to 5.9 meV/atom,
+while a W BSO4 kernel (<span class="math notranslate nohighlight">\(D = 55\)</span>) stayed at 6.2 to 6.3 meV/atom. Check the convergence on your
+test set.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code> needs a linear fit first. It gave the lowest errors in two cases out of twelve
+on W and W-H-C (W BSO4 with 4000 points, the energy only; W-H-C kACE with 16 000 points).</p></li>
+<li><p>The selection takes seconds to tens of seconds, the fit minutes: choose the algorithm by the
+errors.</p></li>
+<li><p>Tune <code class="docutils literal notranslate"><span class="pre">sigma_kernel</span></code>, <code class="docutils literal notranslate"><span class="pre">kernel_power</span></code> and <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> for each descriptor before comparing
+descriptors.</p></li>
+</ul>
+</section>
+<section id="parallel-runs-and-memory">
+<h2>Parallel runs and memory<a class="headerlink" href="#parallel-runs-and-memory" title="Permalink to this heading"></a>
+</h2>
+<p>Both steps share out the configurations of the database between groups of <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>
+MPI ranks. A group computes the descriptors of a contiguous block of configurations (in
+<span class="math notranslate nohighlight">\(k_2\)</span>, also their rows of the design matrix); the ranks of a group share the atoms of each
+configuration. The blocks have equal costs, the cost of a configuration being its number of atoms
+plus its number of fit rows (one energy, three force components per atom, six stress
+components). The output gives the share of the largest group:</p>
+<div class="highlight-none notranslate">
+<div class="highlight"><pre><span></span>ML: configurations cut into 8 groups by cost (atoms + fit rows, train configurations): largest group  12.58 % of the cost (ideal  12.50 %; same number of configurations per group:  67.07 %)
+</pre></div>
+</div>
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-procs_per_file">
+<span id="cmdoption-arg-procs-per-file"></span><span class="sig-name descname"><span class="pre">procs_per_file</span></span><span class="sig-prename descclassname"> <span class="pre">(integer)</span></span><a class="headerlink" href="#cmdoption-arg-procs_per_file" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> and <span class="math notranslate nohighlight">\(k_2\)</span> option. Number of MPI ranks that compute a configuration together.
+With many small configurations, groups of 1 to 16 ranks are much faster than the default: the
+selection on a W database (2933 configurations, kACE) takes 11 s on 128 ranks with
+<code class="docutils literal notranslate"><span class="pre">procs_per_file=1</span></code> or <code class="docutils literal notranslate"><span class="pre">4</span></code>, 28 s with the default; on a W-H-C database (3532
+configurations), 22 s on 512 ranks with <code class="docutils literal notranslate"><span class="pre">procs_per_file=4</span></code>, 91 s with the default. Keep
+several ranks per group for configurations of thousands of atoms, and take the number of ranks
+as a multiple of <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>. The sparse points do not depend on it; a fit depends on
+it at the round-off level only.</p>
+<p>Default: the number of MPI ranks (one group)</p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-jacobian_chunk_gb">
+<span id="cmdoption-arg-jacobian-chunk-gb"></span><span class="sig-name descname"><span class="pre">jacobian_chunk_gb</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-jacobian_chunk_gb" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option, linear fits too. Budget per rank, in GB, of the derivatives of the
+descriptors and of the kernel features with respect to the positions,
+<span class="math notranslate nohighlight">\(24\,(n_\mathrm{neigh}+1)\,(D+M)\)</span> bytes per atom (<span class="math notranslate nohighlight">\(n_\mathrm{neigh}\)</span> the size of
+the neighbour arrays, <span class="math notranslate nohighlight">\(D\)</span> the descriptor dimension, <span class="math notranslate nohighlight">\(M\)</span> the number of sparse
+points). Beyond it the atoms of a configuration are processed by blocks. Not with the
+descriptors BEHLER, G2_AFS, G2_POW_SO4, G2_BISPECTRUM_SO4 and MILADY, nor when the
+descriptors are written. <code class="docutils literal notranslate"><span class="pre">jacobian_chunk_atoms</span></code> &gt; 0 sets the block size instead. The ranks
+of a configuration take the decision together. Builds before 2026-12-20 let each rank decide,
+and a run could stop with <code class="docutils literal notranslate"><span class="pre">MPI_ERR_TRUNCATE</span></code> or hang when only some of them took blocks; with
+such a build, set <code class="docutils literal notranslate"><span class="pre">jacobian_chunk_gb</span> <span class="pre">=</span> <span class="pre">0</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">jacobian_chunk_gb</span> <span class="pre">=</span> <span class="pre">2</span></code></p>
+</dd>
+</dl>
+
+<p><strong>Memory per rank.</strong> The selection keeps on each rank the descriptors of the atoms it computed,
+<span class="math notranslate nohighlight">\(8\,D\,N_a/P\)</span> bytes (<span class="math notranslate nohighlight">\(N_a\)</span> the training atoms, <span class="math notranslate nohighlight">\(P\)</span> the ranks), and a few
+<span class="math notranslate nohighlight">\(D \times D\)</span> matrices: about 0.5 GB per rank for <span class="math notranslate nohighlight">\(2.4 \times 10^5\)</span> atoms and
+<span class="math notranslate nohighlight">\(D = 1236\)</span>.</p>
+<p>The kernel fit holds the design matrix, one row per energy, force and stress component
+(<span class="math notranslate nohighlight">\(N_\mathrm{obs}\)</span> rows) and one column per linear parameter and per sparse point. Use
+<code class="docutils literal notranslate"><span class="pre">scalapack_driver=.true.</span></code>: without it the whole matrix is on every rank and the solve runs on
+rank 0. With it, a rank needs about</p>
+<div class="math notranslate nohighlight">
+\[8\, M\, N_\mathrm{obs}\, (p + 5) / P \quad \text{bytes},\]</div>
+<p><span class="math notranslate nohighlight">\(p\)</span> being <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>: each rank keeps the rows of its group, and the solve holds
+about five distributed copies of the kernel block. Add about 1 GB per rank with BSO4 and 1.5 GB
+with kACE (GB of <span class="math notranslate nohighlight">\(2^{30}\)</span> bytes, as <code class="docutils literal notranslate"><span class="pre">ML:</span> <span class="pre">memory</span></code> prints them). Example: 7950 points,
+<span class="math notranslate nohighlight">\(N_\mathrm{obs} = 304\,094\)</span> (W database), 32 ranks, <code class="docutils literal notranslate"><span class="pre">procs_per_file=4</span></code>: 5.1 GB by the
+formula, a peak of 5.9 GB per rank. To fit more points, add ranks, or give each rank more memory
+(fewer ranks per node).</p>
 </section>
 </section>
 
