@@ -40,6 +40,8 @@ provided in ``examples/kernel_r_fe_bso4``.
    np_kernel_ref=2000          !number of proposed points in the MCD class
    np_kernel_full=2000         !number of points outside the MCD class
    kernel_type=7               !set 7 for a random kernel
+   kernel_random_type=1        !1 Fourier features (default), 2 Fourier with the covariance
+                               !of the database, 3 products of projections
    sigma_kernel=0.02
 
    &end

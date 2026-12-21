@@ -37,12 +37,6 @@ Descriptors
 
    #. ``descriptor_type=9`` Bispectrum SO4
 
-   #. ``descriptor_type=14`` hybrid G2 + AFS
-
-   #. ``descriptor_type=18`` hybrid G2 + Power Spectrum SO4
-
-   #. ``descriptor_type=19`` hybrid G2 + Bispectrum SO4
-
    #. ``descriptor_type=77`` MiLaDy native descriptor
 
    #. ``descriptor_type=100`` MTP\ :math:`^3` (up to order
@@ -842,19 +836,6 @@ transition width) for each body order.
    The inner cutoff transition width (Å) for each body order.
 
    Default ``ace_rcut_width_in_list=" 0.4d0 0.4d0 0.4d0 "``
-
-
-Hybrid descriptors
-------------------
-
-``MILADY`` provides several *hybrid* descriptors that concatenate a radial
-:math:`G2` part with an angular/many-body part. The resulting descriptor is the
-direct sum of the two blocks, and its parameters are simply those of the two
-parent descriptors:
-
-- ``descriptor_type=14`` — hybrid **G2 + AFS** (parameters of the **G2** and **AFS** sections).
-- ``descriptor_type=18`` — hybrid **G2 + Power Spectrum SO4** (parameters of the **G2** and **Power Spectrum SO4** sections).
-- ``descriptor_type=19`` — hybrid **G2 + Bispectrum SO4** (parameters of the **G2** and **Bispectrum SO4** sections).
 
 
 MiLaDy native descriptor

@@ -108,7 +108,6 @@
 <li class="toctree-l3"><a class="reference internal" href="#per-body-order-radial-cutoffs">Per-body-order radial cutoffs</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="#hybrid-descriptors">Hybrid descriptors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#milady-native-descriptor">MiLaDy native descriptor</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#id11">Parameters</a></li>
 </ul>
@@ -221,9 +220,6 @@ positions are read.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=6</span></code> Power Spectrum SO3</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=8</span></code> Power Spectrum SO4</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=9</span></code> Bispectrum SO4</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=14</span></code> hybrid G2 + AFS</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=18</span></code> hybrid G2 + Power Spectrum SO4</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=19</span></code> hybrid G2 + Bispectrum SO4</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=77</span></code> MiLaDy native descriptor</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=100</span></code> MTP<span class="math notranslate nohighlight">\(^3\)</span> (up to order
 <span class="math notranslate nohighlight">\(M_{\mu,\nu}\)</span>, with <span class="math notranslate nohighlight">\(\nu \le 3\)</span>)</p></li>
@@ -1170,19 +1166,6 @@ global cutoffs.</p>
 </dl>
 
 </section>
-</section>
-<section id="hybrid-descriptors">
-<h2>Hybrid descriptors<a class="headerlink" href="#hybrid-descriptors" title="Permalink to this heading"></a>
-</h2>
-<p><code class="docutils literal notranslate"><span class="pre">MILADY</span></code> provides several <em>hybrid</em> descriptors that concatenate a radial
-<span class="math notranslate nohighlight">\(G2\)</span> part with an angular/many-body part. The resulting descriptor is the
-direct sum of the two blocks, and its parameters are simply those of the two
-parent descriptors:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=14</span></code> — hybrid <strong>G2 + AFS</strong> (parameters of the <strong>G2</strong> and <strong>AFS</strong> sections).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=18</span></code> — hybrid <strong>G2 + Power Spectrum SO4</strong> (parameters of the <strong>G2</strong> and <strong>Power Spectrum SO4</strong> sections).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">descriptor_type=19</span></code> — hybrid <strong>G2 + Bispectrum SO4</strong> (parameters of the <strong>G2</strong> and <strong>Bispectrum SO4</strong> sections).</p></li>
-</ul>
 </section>
 <section id="milady-native-descriptor">
 <h2>MiLaDy native descriptor<a class="headerlink" href="#milady-native-descriptor" title="Permalink to this heading"></a>
