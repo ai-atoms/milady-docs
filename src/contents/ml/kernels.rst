@@ -538,7 +538,7 @@ components). The output gives the share of the largest group:
    :math:`24\,(n_\mathrm{neigh}+1)\,(D+M)` bytes per atom (:math:`n_\mathrm{neigh}` the size of
    the neighbour arrays, :math:`D` the descriptor dimension, :math:`M` the number of sparse
    points). Beyond it the atoms of a configuration are processed by blocks. Not with the
-   descriptors BEHLER, G2_AFS, G2_POW_SO4, G2_BISPECTRUM_SO4 and MILADY, nor when the
+   descriptors BEHLER and MILADY, nor when the
    descriptors are written. ``jacobian_chunk_atoms`` > 0 sets the block size instead. The ranks
    of a configuration take the decision together. Builds before 2026-12-20 let each rank decide,
    and a run could stop with ``MPI_ERR_TRUNCATE`` or hang when only some of them took blocks; with

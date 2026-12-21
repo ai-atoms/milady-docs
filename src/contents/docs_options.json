@@ -12,7 +12,7 @@
     },
     "descriptor_type": {
       "type": "integer",
-      "doc string": "Type of descriptor to be used. #. ``descriptor_type=1`` G2 #. ``descriptor_type=2`` G3 #. ``descriptor_type=3`` Behler #. ``descriptor_type=4`` Angular Fourier Series (AFS) #. ``descriptor_type=5`` Smooth Overlap of Atomic Positions (SOAP) #. ``descriptor_type=6`` Power Spectrum SO3 #. ``descriptor_type=7`` Bispectrum SO3 #. ``descriptor_type=8`` Power Spectrum SO4 #. ``descriptor_type=9`` bispectrum SO4 #. ``descriptor_type=14`` hybrid G2 + AFS #. ``descriptor_type=19`` hybrid G2 + bispectrum SO4 #. ``descriptor_type=100`` MTP\\ :math:`^3` (up to order :math:`M_{\\mu,\\nu}`, with :math:`\\nu \\le 3`) ",
+      "doc string": "Type of descriptor to be used. #. ``descriptor_type=1`` G2 #. ``descriptor_type=2`` G3 #. ``descriptor_type=3`` Behler #. ``descriptor_type=4`` Angular Fourier Series (AFS) #. ``descriptor_type=5`` Smooth Overlap of Atomic Positions (SOAP) #. ``descriptor_type=6`` Power Spectrum SO3 #. ``descriptor_type=7`` Bispectrum SO3 #. ``descriptor_type=8`` Power Spectrum SO4 #. ``descriptor_type=9`` bispectrum SO4 #. ``descriptor_type=100`` MTP\\ :math:`^3` (up to order :math:`M_{\\mu,\\nu}`, with :math:`\\nu \\le 3`) ",
       "value": "1"
     },
     "eta_max_g2": {
