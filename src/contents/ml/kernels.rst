@@ -6,12 +6,151 @@ Kernels
 
 
 
-Kernel regression is activated when ``MILADY`` is executed in the mode ``ml_type=1``.
-The generation of a kernel potential is made in two steps as it is described
-in :ref:`Examples<ex:kernel-poly>` : (i) firstly, using ``ml_type=-2`` mode with an
-appropriate algorithm we choose the sparse points that define the kernel and (ii)
-the parametrization of the kernel using the mode ``ml_type=1``. Here we will note the options for the
-first step as :math:`k_1`, whilst for the second :math:`k_2`.
+A kernel potential adds to the linear model of the descriptor a linear combination of kernel
+features of the same descriptor. With :math:`\mathbf{D}_a` the descriptor of the atom :math:`a`,
+:math:`\mu_a` its species and :math:`\varphi_k` the :math:`M` features of the kernel (one per
+sparse point, or random features), the energy is
+
+.. math::
+   :label: kMODEL
+
+   E = \sum_a \left[ w_0 + \mathbf{w}_D \cdot \mathbf{D}_a + \sum_{k=1}^{M} A_{\mu_a k}\, \varphi_k(\mathbf{D}_a) \right]
+
+The model is linear in its weights :math:`w_0`, :math:`\mathbf{w}_D` and :math:`\mathbf{A}`,
+which are fitted on the energies, forces and stresses of the database. By default the kernel
+weights do not depend on the species, :math:`A_{\mu k} = w_k`.
+
+A kernel potential is made in one run, ``ml_type=1``, as in the :ref:`Examples<ex:kernel-poly>`.
+The run has three phases (`One run`_):
+
+#. a linear fit with the same descriptor;
+#. the selection of the sparse points (its options are noted :math:`k_1` below). The random
+   features (``kernel_type = 7``) do not need it;
+#. the fit of the kernel weights (options noted :math:`k_2`).
+
+This page describes, in this order: the run and its memory (`One run`_), the kernels
+(`Kernels definitions`_), the files that a fit writes (`Files of a kernel potential`_), the
+dependence of the kernel weights on the species (`Chemistry of the kernel`_), the fit
+(`Fit of the kernel weights`_), the sparse points (`Selections of kernel sparse points`_,
+`Choosing the sparse points`_) and the cost (`Parallel runs and memory`_).
+
+.. note::
+
+   **What to use**, from the tests of December 2026 on W, W-H-C, rMD17 ethanol and two
+   high-entropy alloys, with the bispectrum SO4 and kACE descriptors:
+
+   -  sparse points: CUR, ``kernel_dump = 3`` (`Choosing the sparse points`_);
+   -  fit: ``kernel_fit = 'two_stage_joint'``, ``kernel_ridge_scaling = 'relative'`` and
+      ``kernel_ridge_scan = 'spectral'``, which choose the two penalties of the fit on held-out
+      configurations (`What to use for the fit`_);
+   -  species: with a descriptor that holds one block per central species (ACE with
+      ``ace_chem = 1``) keep ``kernel_chemistry = 'shared'``, or ``'diagonal'`` for a faster fit
+      and a faster potential; with a descriptor that does not see the central atom (bispectrum
+      SO4) use weights per species, ``'diagonal'`` or ``'multihead'``
+      (`Chemistry of the kernel`_);
+   -  ``kernel_type = 5``: keep the default ``kernel_epsilon = 0.1d0``;
+   -  random features: scan ``length_kernel``.
+
+.. _sec:kernel_one_run:
+
+One run
+^^^^^^^
+
+Until December 2026 a kernel potential with sparse points took three runs in the same directory:
+a linear fit (``ml_type=0``), the selection of the points (``ml_type=-2`` with
+``write_kernel_matrix=.true.``) and the kernel fit (``ml_type=1``). The three runs exchanged two
+small files and nothing else. A kernel fit now runs the same three phases one after the other,
+with the same files:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 16 44 40
+
+   * - phase
+     - what it does and writes
+     - large arrays, released before the next phase
+   * - 1. linear fit
+     - the fit of ``ml_type=0`` with the same descriptor: ``<desc>_snap1_params.pot``,
+       ``lammps_<desc>_snap1_params.pot`` and the errors of the linear model
+     - design matrix, :math:`(1 + D) \times N_\mathrm{obs}`
+   * - 2. selection
+     - the selection of the sparse points (`Selections of kernel sparse points`_):
+       ``kernel_matrix.dat`` and the statistics files
+     - descriptors of the atoms, :math:`8 D` bytes per atom, and a few :math:`D \times D`
+       matrices
+   * - 3. kernel fit
+     - reads ``kernel_matrix.dat`` and fits the weights (`Fit of the kernel weights`_):
+       ``<desc>_kernl_params.pot``, ``kernel.xml`` (`Files of a kernel potential`_)
+     - design matrix, :math:`(1 + D + M) \times N_\mathrm{obs}`
+
+One input file holds the options of the three phases: the model and the descriptor, the options
+:math:`k_1` of the selection and the options :math:`k_2` of the kernel.
+
+Each phase releases its large arrays before the next one starts, so the memory peak of the run
+is the largest of the three phases, not their sum. The output gives the resident memory of a
+rank after each release, and every fit, linear or kernel, starts with an estimate of the memory
+per MPI rank, before anything is allocated, and ends with the peak that was measured:
+
+.. code-block:: none
+
+   ML memory: estimate per rank, in GB of 2**30 bytes: 16 ranks in 4 group(s) of 4 (procs_per_file)
+   ML memory:   database: 2249 configurations (1721 train), 19521 atoms (15563 train), 40979 rows of the fit
+   ML memory:   now (code, tables of the descriptor, MPI): 0.118 GB
+   ML memory:   linear fit: design matrix 56 x 40979 (0.017 GB in all): build 0.007, gather 0.010, solve 0.007, test 0.008 GB
+   ML memory:   selection: descriptors 55 x 1220 atoms on a rank, D x D matrices: 0.001 GB
+   ML memory:   kernel fit: design matrix 2056 x 40979, 1 x at most 2000 kernel columns (0.628 GB in all): build 0.260, gather 0.355, solve 0.464, test 0.378 GB
+   ML memory:   in build and test, the Jacobians of one configuration: 34 atoms on a rank, about 39 neighbours: 0.062 GB
+   ML memory:   estimated peak per rank: 0.582 GB
+   ML: kernel fit in one run, phase 1 of 3: linear fit (bso4_snap1_params.pot)
+   ML: memory after the linear fit (released)  max over ranks: VmRSS     0.14 GB   peak VmHWM     0.15 GB
+   ML: kernel fit in one run, phase 2 of 3: selection of the sparse points (kernel_dump = 3, kernel_matrix.dat)
+   ML: memory after the selection (released)   max over ranks: VmRSS     0.14 GB   peak VmHWM     0.15 GB
+   ML: kernel fit in one run, phase 3 of 3: kernel fit
+   ML memory: kernel fit with the 1776 points selected (2000 asked): design matrix 1832 x 40979 (0.559 GB in all): build 0.232, gather 0.316, solve 0.421, test 0.337 GB per rank (0.464 estimated at the start); estimated peak of the run 0.539 GB
+   ML memory: peak measured per rank (VmHWM, largest rank): 0.578 GB; estimated: 0.539 GB
+
+The four numbers of a fit are its stages (`Parallel runs and memory`_). The number of sparse
+points is known after the selection only: the first estimate takes the number of points asked
+(``np_kernel_ref + np_kernel_full``), and a second line gives the kernel fit again with the
+points that were kept.
+
+.. note::
+
+   The output of a kernel fit holds the errors of the linear fit first (phase 1), then those of
+   the kernel fit (phase 3), each under the banner of its phase. The files ``train_*.out`` and
+   ``test_*.out`` are those of the kernel fit.
+
+.. option::  kernel_sparse_points_only (logical)
+
+   If ``.true.``, the run stops after the selection: it leaves the linear potential and
+   ``kernel_matrix.dat``, and no kernel potential. For several kernel fits on the same sparse
+   points: one run with this option, then the fits with ``kernel_sparse_points_read=.true.``.
+
+   Default ``kernel_sparse_points_only = .false.``
+
+.. option::  kernel_sparse_points_read (logical)
+
+   If ``.true.``, the phases 1 and 2 are skipped and the sparse points of ``kernel_matrix.dat``
+   are read. ``MILADY`` stops with a message if the file is not in the run directory or was
+   written for another descriptor.
+
+   Default ``kernel_sparse_points_read = .false.``
+
+.. option::  kernel_linear_fit (logical)
+
+   If ``.false.``, the run has no phase 1. The option is not followed when the selection needs
+   the potential of the linear fit (``kernel_dump=5``, or ``kernel_chemistry = 'low_rank'`` with
+   ``kernel_chem_projection = 'preconditioned_target_svd'``) and ``kernel_linear_pot`` is not
+   given.
+
+   Default ``kernel_linear_fit = .true.``
+
+.. note::
+
+   ``ml_type=-2`` with ``write_kernel_matrix=.true.`` still runs the selection alone, as before.
+   An input file of the former third run (``ml_type=1``) now selects the points again with the
+   :math:`k_1` options that it holds: add ``kernel_sparse_points_read=.true.`` to keep the points
+   of an existing ``kernel_matrix.dat``.
 
 Kernels definitions
 ^^^^^^^^^^^^^^^^^^^
@@ -176,7 +315,7 @@ Kernels definitions
    Eq. :math:numref:`kPOs` relative to the size of the descriptors:
    :math:`\varepsilon = \eta \times` median of :math:`|\mathbf{D}|` over the
    training atoms, with :math:`\eta` = ``kernel_epsilon``. The selection of the
-   sparse points (``ml_type = -2``) computes the median and writes it in
+   sparse points (the second phase of the run) computes the median and writes it in
    ``kernel_matrix.dat``; the log of the fit gives :math:`\eta`, the median and
    :math:`\varepsilon`. ``kernel_epsilon = 0.d0`` gives the former kernel, bit
    for bit, with a warning; a negative value stops ``MILADY``.
@@ -218,7 +357,8 @@ Kernels definitions
 Files of a kernel potential
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A kernel fit (``ml_type=1``) writes, besides the files of a linear fit:
+A kernel fit (``ml_type=1``) writes, besides the files of a linear fit and the files of a scan of
+the penalties (`Diagnostics and files`_):
 
 -  ``lammps_<descriptor>_kernl_params.pot``: the header and the weights (linear
    weights, the block of the 2-body kernel and of the ZBL if any, kernel
@@ -249,10 +389,629 @@ which ``MILADY-LAMMPS`` reads before ``kernel.xml``.
    since that date needs a ``MILADY-LAMMPS`` of the same date or later: an older
    one stops with a message about the number of details in the ``.pot``.
 
+Chemistry of the kernel
+^^^^^^^^^^^^^^^^^^^^^^^
+
+By default the kernel does not know the species: one vector of kernel weights
+serves every atom, and the chemistry of the model is that of the descriptor.
+Since 2026-12-22 the kernel weights can depend on the species :math:`\mu_a` of
+the atom :math:`a`:
+
+.. math::
+   :label: kCHEM
+
+   E_a = E^{\rm lin}_a + \sum_{k=1}^{M} A_{\mu_a k}\, \varphi_k(\mathbf{D}_a)
+
+with :math:`\varphi_k` the :math:`M` features of the kernel (one per sparse
+point, or the random features) and :math:`S` the number of species. The fit
+stays linear: the kernel block of the design matrix has one column per weight
+(`Fit of the kernel weights`_).
+
+.. option::  kernel_chemistry (character)
+
+   :math:`k_1` and :math:`k_2` option. The matrix :math:`\mathbf{A}` of
+   Eq. :math:numref:`kCHEM`:
+
+   -  ``kernel_chemistry = 'shared'``: :math:`A_{\mu k} = w_k`, one weight per
+      feature. The kernel of the previous sections, unchanged.
+
+   -  ``kernel_chemistry = 'diagonal'``: :math:`A_{\mu k} = w_k` if the sparse
+      point :math:`k` was taken from an atom of species :math:`\mu`, zero
+      otherwise. An atom sees the sparse points of its own species only. Each
+      species has its own centring and scaling of the points and, with
+      ``kernel_type = 5``, its own :math:`\varepsilon`. It needs sparse points
+      (``kernel_type`` 1, 4 or 5).
+
+   -  ``kernel_chemistry = 'multihead'``: :math:`A_{\mu k} = w_{\mu k}`, one
+      weight vector per species on the same features: :math:`S M` kernel
+      weights. The form for the random features.
+
+   -  ``kernel_chemistry = 'low_rank'``:
+      :math:`A_{\mu k} = \sum_{q=1}^{Q} U_{\mu q} B_{q k}`, with
+      :math:`\mathbf{U}` fixed before the fit (``kernel_chem_projection``) and
+      :math:`Q` = ``kernel_chem_rank``: :math:`Q M` kernel weights. With
+      :math:`Q = 1` it is ``'shared'``, with :math:`Q = S` it is
+      ``'multihead'``.
+
+   ``'shared'``, ``'diagonal'`` and ``'multihead'`` are meant for a few species
+   (up to 4 or 5); ``'low_rank'`` is the form for many species.
+
+   With a descriptor that holds one block per central species (ACE with
+   ``ace_chem = 1``), an atom already uses the sparse points of its species
+   only: ``'diagonal'`` is then the same model, evaluated on the points and on
+   the block of the species, hence faster in ``MILADY-LAMMPS``. With a
+   descriptor that does not see the central atom (bispectrum SO4),
+   ``'diagonal'`` and ``'multihead'`` are new models: the kernel part of the
+   energy of an atom depends on its species.
+
+   Default ``kernel_chemistry = 'shared'``
+
+.. option::  kernel_chem_rank (integer)
+
+   :math:`k_2` option, ``kernel_chemistry = 'low_rank'``. The number :math:`Q`
+   of weight vectors shared by the species, at most the number of species.
+
+   Default ``kernel_chem_rank = 0``: the smaller of the number of species and 4
+
+.. option::  kernel_chem_projection (character)
+
+   :math:`k_1` and :math:`k_2` option, ``kernel_chemistry = 'low_rank'``. Where
+   the chemical directions come from. :math:`\mathbf{U}` always starts with the
+   constant vector; its other columns are the directions below,
+   orthonormalised in their order.
+
+   -  ``kernel_chem_projection = 'preconditioned_target_svd'``: computed by the
+      selection of the sparse points and written to
+      ``kernel_chem_basis.dat``, which the fit reads. With :math:`\mathbf{X}_\mu`
+      the kernel features summed over the atoms of species :math:`\mu` of each
+      configuration and :math:`\mathbf{r}` the residual of the energies after
+      the linear fit, the directions are the left singular vectors of
+      :math:`\mathbf{G}_c^{-1/2}\, \mathbf{H}\, \mathbf{G}_k^{-1/2}`, with
+      :math:`H_{\mu k} = (\mathbf{X}_\mu^T \mathbf{r})_k`,
+      :math:`(G_c)_{\mu\nu} = \mathrm{Tr}(\mathbf{X}_\mu^T \mathbf{X}_\nu)` and
+      :math:`\mathbf{G}_k = \sum_\mu \mathbf{X}_\mu^T \mathbf{X}_\mu`. The
+      selection needs the potential of the linear fit
+      (``kernel_linear_pot``, by default the ``<descriptor>_snap1_params.pot`` that
+      the first phase of the run writes: the run then makes this linear fit whatever
+      ``kernel_linear_fit`` says). It needs sparse points.
+
+   -  ``kernel_chem_projection = 'regression_svd'``: the left singular vectors
+      of the weights :math:`\mathbf{A}` of a former fit made with
+      ``kernel_chemistry = 'multihead'`` (its file ``kernel_chem_weights.dat``,
+      or ``kernel_chem_file``).
+
+   -  ``kernel_chem_projection = 'properties'``: the principal components of
+      four properties of the elements (period, position in the period,
+      covalent radius, ionization energy). No file is needed.
+
+   -  ``kernel_chem_projection = 'file'``: columns read from
+      ``kernel_chem_file`` (first line: number of species and number of
+      columns; then one row per species).
+
+   Default ``kernel_chem_projection = 'preconditioned_target_svd'``
+
+.. option::  kernel_chem_file (character)
+
+   :math:`k_2` option. The file read by ``kernel_chem_projection``.
+
+   Default ``kernel_chem_file = ''``: the default name of each projection
+
+.. option::  kernel_chem_share (character)
+
+   :math:`k_1` option. The share of the sparse points of each species, one
+   number per species in the order of ``chemical_elements``, for instance
+   ``kernel_chem_share = "0.25 0.25 0.5"``. The selection of ``kernel_dump`` is
+   then made species by species: a species receives its share of
+   ``np_kernel_ref`` among its atoms of ``classes_for_mcd`` and its share of
+   ``np_kernel_full`` among all its atoms.
+
+   Default ``kernel_chem_share = ''``: one selection for all the species; each
+   species gets the points that fall on its atoms
+
+The selection writes the species of the atom of each sparse point and the
+median of :math:`|\mathbf{D}|` of each species in ``kernel_matrix.dat``. A fit
+with a ``kernel_chemistry`` other than ``'shared'`` writes a ``kernel.xml``
+that carries them (version 2 of its layout), for ``'multihead'`` and
+``'low_rank'`` the weights :math:`A_{\mu k}` of every species in the ``.pot``
+of ``MILADY-LAMMPS``, and the file ``kernel_chem_weights.dat``. Such a
+potential needs a ``MILADY-LAMMPS`` of 2026-12-22 or later: an older one stops
+with a message about the version of ``kernel.xml``.
+
+.. _sec:kernel_fit:
+
+Fit of the kernel weights
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The fit is a ridge regression on the rows of the database: one row per energy, per force
+component and per stress component of the training configurations, weighted by the weights
+:math:`\Omega` of ``db_model.in``. The design matrix has two blocks of columns:
+
+-  the linear block :math:`\Phi_L`: the intercept, the descriptor and, if any, the 2-body block
+   (:math:`p_L` columns, weights :math:`\mathbf{w}_L`);
+-  the kernel block :math:`\Phi_K`: the kernel features (:math:`p_K` columns, weights
+   :math:`\mathbf{b}`; :math:`p_K = M` for ``kernel_chemistry = 'shared'``).
+
+:math:`P = p_L + p_K` is the number of parameters. The potential files do not depend on the way
+the weights are fitted: every option of this section gives the same ``.pot`` and ``kernel.xml``
+layout, and ``MILADY-LAMMPS`` is not concerned.
+
+One objective, two penalties
+""""""""""""""""""""""""""""
+
+Every fit minimizes one objective with one penalty per block, for the two blocks together or one
+after the other. Each weighted block is divided by a scale and its weights are multiplied by it,
+
+.. math::
+   :label: kSCALED
+
+   \bar\Phi_L = \frac{\Omega^{1/2}\Phi_L}{a_L},\quad
+   \bar\Phi_K = \frac{\Omega^{1/2}\Phi_K}{a_K},\quad
+   \bar{\mathbf{y}} = \Omega^{1/2}\mathbf{y},\quad
+   \bar{\mathbf{w}}_L = a_L\, \mathbf{w}_L,\quad
+   \bar{\mathbf{b}} = a_K\, \mathbf{b}
+
+and the objective is
+
+.. math::
+   :label: kFIT
+
+   J = \left\| \bar{\mathbf{y}} - \bar\Phi_L \bar{\mathbf{w}}_L - \bar\Phi_K \bar{\mathbf{b}} \right\|^2
+       + \eta_L^2\, \| \bar{\mathbf{w}}_L \|^2 + \eta_K^2\, \| \bar{\mathbf{b}} \|^2
+
+:math:`\eta_L` and :math:`\eta_K` are the penalties of the scaled blocks; in the units of the
+weights of the potential they are :math:`\eta_L a_L` and :math:`\eta_K a_K`. Two options choose
+the fit: ``kernel_ridge_scaling`` sets the scales and the options that give the penalties, and
+``kernel_fit`` sets the way :math:`J` is minimized. Their defaults are the fit of ``MILADY``
+before 2026-12-23, called the former fit below.
+
+.. list-table:: The three values of ``kernel_ridge_scaling``. :math:`\lambda` is ``lambda_krr``.
+   :header-rows: 1
+   :widths: 18 14 30 38
+
+   * - value
+     - :math:`a_L`, :math:`a_K`
+     - :math:`\eta_L`, :math:`\eta_K`
+     - penalty on :math:`\mathbf{w}_L` and :math:`\mathbf{b}`
+   * - ``'legacy'`` (default)
+     - 1, 1
+     - :math:`\sqrt{\lambda}`, :math:`\lambda`
+     - :math:`\lambda \|\mathbf{w}_L\|^2 + \lambda^2 \|\mathbf{b}\|^2`
+   * - ``'absolute'``
+     - 1, 1
+     - ``lambda_linear``, ``lambda_kernel``
+     - :math:`\eta_L^2 \|\mathbf{w}_L\|^2 + \eta_K^2 \|\mathbf{b}\|^2`
+   * - ``'relative'``
+     - Eq. :math:numref:`kARMS`
+     - ``lambda_linear``, ``lambda_kernel``
+     - :math:`(\eta_L a_L)^2 \|\mathbf{w}_L\|^2 + (\eta_K a_K)^2 \|\mathbf{b}\|^2`
+
+**The former fit: one key for the two penalties.** The scales are 1 and one option,
+``lambda_krr``, gives both penalties: :math:`\eta_L^2 = \lambda` and :math:`\eta_K = \lambda`.
+The blocks are fitted one after the other. Stage 1 fits the linear block alone on the targets,
+
+.. math::
+   :label: kSTAGE1
+
+   \left( \Phi_L^\top \Omega\, \Phi_L + \lambda\, \mathbf{I} \right) \mathbf{w}_L = \Phi_L^\top \Omega\, \mathbf{y}
+
+and stage 2 fits the kernel weights on the residual
+:math:`\mathbf{r} = \mathbf{y} - \Phi_L \mathbf{w}_L`, the linear weights being kept:
+
+.. math::
+   :label: kSTAGE2
+
+   \mathbf{b} = \arg\min_{\mathbf{b}}\ \left\| \Omega^{1/2} (\mathbf{r} - \Phi_K \mathbf{b}) \right\|^2 + \lambda^2 \|\mathbf{b}\|^2
+
+**What a penalty does.** With :math:`s_i` and :math:`t_i` the singular values of
+:math:`\bar\Phi_L` and :math:`\bar\Phi_K`, the two stages multiply the components of the targets
+along the singular vectors by
+
+.. math::
+   :label: kFILTER
+
+   \frac{s_i}{s_i^2 + \eta_L^2} \quad \text{(linear block)}, \qquad
+   \frac{t_i}{t_i^2 + \eta_K^2} \quad \text{(kernel block)}
+
+A penalty damps the directions of its block whose singular value is below it. In the former fit
+``lambda_krr`` is therefore a threshold on :math:`s_i^2` in stage 1 and on :math:`t_i` in stage
+2, with three consequences:
+
+-  stage 1 depends on the scale of the descriptor, since :math:`s_i^2` grows as
+   :math:`|\mathbf{D}|^2`. On a W-H-C database the median of :math:`|\mathbf{D}|` is
+   :math:`1.05 \times 10^4` for the bispectrum SO4 and 1.22 for kACE: ``lambda_krr = 1.d-3``
+   leaves the linear fit of the first unchanged to five digits and removes linear directions of
+   the second, which the kernel cannot give back since :math:`\mathbf{w}_L` is kept. With kACE
+   keep ``lambda_krr`` at ``1.d-6`` or below;
+-  in stage 2 only :math:`\lambda/\sigma^2` matters for the kernels that ``sigma_kernel``
+   multiplies: ``sigma_kernel`` is not an independent parameter of the former fit;
+-  the two blocks receive :math:`\lambda` and :math:`\lambda^2`, two scales from one option, and
+   the linear weights never see the kernel.
+
+**One key per block, relative to its columns.** ``'absolute'`` keeps the scales at 1 and reads
+the two penalties from their own options. ``'relative'`` also divides each block by the
+root-mean-square norm of its columns,
+
+.. math::
+   :label: kARMS
+
+   a_L = \frac{\| \Omega^{1/2} \Phi_L \|_F}{\sqrt{p_L}}, \qquad
+   a_K = \frac{\| \Omega^{1/2} \Phi_K \|_F}{\sqrt{p_K}}
+
+The singular values of each scaled block then have a root mean square of 1, and :math:`\eta` is a
+threshold relative to them: the same value means the same thing for two descriptors or two
+kernels, and multiplying the descriptor or ``sigma_kernel`` by a factor changes nothing in the
+predictions. The two scales differ by orders of magnitude: :math:`a_L = 1.6 \times 10^7` and
+:math:`a_K = 6.2 \times 10^3` on a W database with the bispectrum SO4, 805 and 1279 on W-H-C with
+kACE. The log of the fit prints them.
+
+Three strategies
+""""""""""""""""
+
+``kernel_fit`` sets the way :math:`J` is minimized.
+
+-  ``'sequential'``: the two stages above with the penalties of :math:`J`,
+
+   .. math::
+      :label: kSEQ
+
+      \bar{\mathbf{w}}_L = \arg\min_{\mathbf{w}}\ \| \bar{\mathbf{y}} - \bar\Phi_L \mathbf{w} \|^2 + \eta_L^2 \|\mathbf{w}\|^2, \qquad
+      \bar{\mathbf{b}} = \arg\min_{\mathbf{b}}\ \| \bar{\mathbf{y}} - \bar\Phi_L \bar{\mathbf{w}}_L - \bar\Phi_K \mathbf{b} \|^2 + \eta_K^2 \|\mathbf{b}\|^2
+
+   It is not the minimum of :math:`J`: the linear weights are fitted as if there were no kernel.
+
+-  ``'one_stage_joint'``: the minimum of :math:`J`, as one least-squares problem,
+
+   .. math::
+      :label: kONE
+
+      \begin{bmatrix} \bar\Phi_L & \bar\Phi_K \\ \eta_L \mathbf{I} & \mathbf{0} \\ \mathbf{0} & \eta_K \mathbf{I} \end{bmatrix}
+      \begin{bmatrix} \bar{\mathbf{w}}_L \\ \bar{\mathbf{b}} \end{bmatrix} \simeq
+      \begin{bmatrix} \bar{\mathbf{y}} \\ \mathbf{0} \\ \mathbf{0} \end{bmatrix}
+
+-  ``'two_stage_joint'``: the same minimum, by elimination of the linear weights. With the QR
+   factorization of the regularized linear block applied to the rest,
+
+   .. math::
+      :label: kTWOQR
+
+      \begin{bmatrix} \bar\Phi_L \\ \eta_L \mathbf{I} \end{bmatrix} = \mathbf{Q}_s \begin{bmatrix} \mathbf{R}_s \\ \mathbf{0} \end{bmatrix}, \qquad
+      \mathbf{Q}_s^\top \begin{bmatrix} \bar\Phi_K \\ \mathbf{0} \end{bmatrix} = \begin{bmatrix} \tilde\Phi_1 \\ \tilde\Phi_2 \end{bmatrix}, \qquad
+      \mathbf{Q}_s^\top \begin{bmatrix} \bar{\mathbf{y}} \\ \mathbf{0} \end{bmatrix} = \begin{bmatrix} \tilde{\mathbf{y}}_1 \\ \tilde{\mathbf{y}}_2 \end{bmatrix}
+
+   the kernel weights solve a ridge problem on what the linear block does not explain, and the
+   linear weights follow:
+
+   .. math::
+      :label: kTWO
+
+      \begin{bmatrix} \tilde\Phi_2 \\ \eta_K \mathbf{I} \end{bmatrix} \bar{\mathbf{b}} \simeq \begin{bmatrix} \tilde{\mathbf{y}}_2 \\ \mathbf{0} \end{bmatrix}, \qquad
+      \mathbf{R}_s\, \bar{\mathbf{w}}_L = \tilde{\mathbf{y}}_1 - \tilde\Phi_1 \bar{\mathbf{b}}
+
+   Unlike ``'sequential'``, the kernel is fitted on its columns with their linear part removed,
+   and the linear weights are corrected for the kernel.
+
+The two joint strategies give the same weights (within :math:`10^{-10}` on a W fit);
+``'two_stage_joint'`` scans :math:`\eta_K` cheaply. With ``'legacy'``, ``'sequential'`` is the
+former fit, Eqs. :math:numref:`kSTAGE1` and :math:numref:`kSTAGE2`.
+
+How it is computed
+""""""""""""""""""
+
+With the default options the code of the former fit runs, bit for bit. Any other value of
+``kernel_fit``, ``kernel_ridge_scaling`` or ``kernel_ridge_scan`` calls the code of 2026-12-23,
+which reads the rows once: an LQ factorization of the weighted, scaled design matrix
+(ScaLAPACK) gives one triangular factor :math:`\mathbf{R}` of size :math:`(P+1) \times (P+1)`,
+
+.. math::
+   :label: kRFAC
+
+   \mathbf{R}^\top \mathbf{R} = [\bar\Phi_L\ \ \bar\Phi_K\ \ \bar{\mathbf{y}}]^\top [\bar\Phi_L\ \ \bar\Phi_K\ \ \bar{\mathbf{y}}]
+
+Every problem above keeps its solution when the rows are replaced by the :math:`P + 1` rows of
+:math:`\mathbf{R}`: after one pass over the database each solve costs :math:`O(P^3)`, whatever
+the number of rows, and no normal equation is formed. This code needs the ScaLAPACK path and
+sets ``scalapack_driver = .true.`` itself, with a line in the log. It stops with a message if
+``mld_regularization_type = 1`` (the former scan of ``lambda_krr``: use ``kernel_ridge_scan``)
+or ``mld_fit_type = 5`` or ``6`` is asked with it.
+
+The scan of the penalties
+"""""""""""""""""""""""""
+
+With ``kernel_ridge_scan`` other than ``'none'`` the two penalties are chosen by the run:
+
+#. **The grid** is logarithmic. ``kernel_ridge_grid = 'independent'``: ``lambda_linear_number``
+   values of :math:`\eta_L` between ``lambda_linear_min`` and ``lambda_linear_max``, times
+   ``lambda_kernel_number`` values of :math:`\eta_K`. ``'fixed_ratio'``: the values of
+   :math:`\eta_L`, and :math:`\eta_K = \rho\, \eta_L` for each :math:`\rho` of
+   ``lambda_ratio_list``.
+#. **The held-out configurations.** A share ``kernel_ridge_validation`` of the training
+   configurations is left out, drawn from their index: the same draw on any number of MPI ranks,
+   all the rows of a configuration together. Every point of the grid is fitted on the other
+   configurations and its errors are computed on both sets.
+#. **The candidates.** A point whose condition number :math:`\kappa_L` or :math:`\kappa_K`
+   (Eq. :math:numref:`kKAPPA`) exceeds ``kernel_ridge_kappa_max`` is not a candidate: there the
+   weights lose their digits in double precision, the errors of the point change from one run to
+   the next, and they can be the lowest of the grid by accident.
+#. **The selection.** The candidate with the lowest ``kernel_ridge_select`` on the held-out
+   configurations is kept, and refitted on all the training configurations.
+
+``'spectral'`` computes the singular values and vectors once and obtains every point from the
+filter factors of Eq. :math:numref:`kFILTER`: once for the whole grid with ``'sequential'``, once
+per value of :math:`\eta_L` with ``'two_stage_joint'`` (any number of :math:`\eta_K`), once per
+ratio with ``'one_stage_joint'``, which therefore needs ``kernel_ridge_grid = 'fixed_ratio'``.
+``'direct'`` solves each point; it gives the same weights and serves as a check.
+
+The log reports the selected point, the number of points that are not candidates, and a
+selected point on the border of the grid (widen the range then).
+
+Diagnostics and files
+"""""""""""""""""""""
+
+At the final penalties the log gives:
+
+-  the effective number of parameters :math:`d_{\rm eff}`, the trace of the matrix that maps the
+   targets on the predictions (:math:`\sum_i \sigma_i^2 / (\sigma_i^2 + \eta^2)` for one block):
+   between 0 and :math:`P`;
+-  the condition numbers of the regularized blocks,
+
+   .. math::
+      :label: kKAPPA
+
+      \kappa = \sqrt{ \frac{\sigma_{\max}^2 + \eta^2}{\sigma_{\min}^2 + \eta^2} }
+
+   :math:`\kappa_L` of the linear block and :math:`\kappa_K` of the kernel block (with
+   ``'two_stage_joint'``, of the kernel block after the elimination; with ``'one_stage_joint'``,
+   one number for the two blocks together). A warning is printed if one of them exceeds
+   ``kernel_ridge_kappa_max``;
+-  the difference between the weights of the spectral and of the direct solve, a check of the
+   arithmetic.
+
+Two files are written besides those of the former fit:
+
+-  ``kernel_ridge_scan.dat`` (scan): one line per point of the grid with :math:`\eta_L`,
+   :math:`\eta_K`, the penalties in the units of the weights, :math:`d_{\rm eff}`,
+   :math:`\kappa_L`, :math:`\kappa_K`, the RMSE of the energies per atom, of the forces and of
+   the stresses on the training and on the held-out configurations, and the two weighted losses;
+   the last line gives the selected point. A value of -1 means not computed (a direct scan
+   computes :math:`\kappa` for its candidates only) or no such row.
+-  ``kernel_spectrum.dat`` (``kernel_write_spectrum``): the singular values at the final
+   penalties.
+
+Options of the fit
+""""""""""""""""""
+
+.. option::  kernel_fit (character)
+
+   :math:`k_2` option. The strategy (`Three strategies`_): ``'sequential'``,
+   ``'one_stage_joint'`` or ``'two_stage_joint'``.
+
+   Default ``kernel_fit = 'sequential'``
+
+.. option::  kernel_ridge_scaling (character)
+
+   :math:`k_2` option. The scales and the penalties (`One objective, two penalties`_):
+   ``'legacy'`` (``lambda_krr``), ``'absolute'`` or ``'relative'`` (``lambda_linear``,
+   ``lambda_kernel``).
+
+   Default ``kernel_ridge_scaling = 'legacy'``
+
+.. option::  kernel_ridge_scan (character)
+
+   :math:`k_2` option. ``'none'``: one fit at ``lambda_linear``, ``lambda_kernel`` (at
+   ``lambda_krr`` with ``'legacy'``); ``'direct'``: one solve per point of the grid;
+   ``'spectral'``: every point from one set of singular value decompositions
+   (`The scan of the penalties`_). A scan needs ``'absolute'`` or ``'relative'``.
+
+   Default ``kernel_ridge_scan = 'none'``
+
+.. option::  kernel_ridge_grid (character)
+
+   :math:`k_2` option. ``'independent'``: every :math:`\eta_L` with every :math:`\eta_K`;
+   ``'fixed_ratio'``: :math:`\eta_K = \rho\, \eta_L` for each :math:`\rho` of
+   ``lambda_ratio_list`` (or ``lambda_ratio``).
+
+   Default ``kernel_ridge_grid = 'independent'``
+
+.. option::  kernel_ridge_select (character)
+
+   :math:`k_2` option. The criterion of the selection, computed on the held-out configurations:
+
+   -  ``'force'``, ``'energy'``, ``'stress'``: the RMSE of the forces, of the energies per atom,
+      of the stresses. ``'energy'`` alone gives up the forces;
+   -  ``'balanced'``: the geometric mean of the three RMSE (of those present). It does not depend
+      on the units or on the weights, and can trade the forces for the energy;
+   -  ``'loss'``: the weighted loss of the fit,
+      :math:`\left( \sum_m \omega_m r_m^2 / \sum_m \omega_m \right)^{1/2}`. It follows the
+      weights of ``db_model.in``: a class weighted as a constraint decides it;
+   -  ``'auto'``: ``'force'`` when the held-out configurations have force rows, ``'balanced'``
+      otherwise.
+
+   Default ``kernel_ridge_select = 'auto'``
+
+.. option::  kernel_ridge_validation (real)
+
+   :math:`k_2` option. Share of the training configurations held out during a scan, between 0
+   and 1. With a few hundred configurations the default leaves a few tens of them: raise it, or
+   check the selected point in ``kernel_ridge_scan.dat``.
+
+   Default ``kernel_ridge_validation = 0.1d0``
+
+.. option::  kernel_ridge_kappa_max (real)
+
+   :math:`k_2` option. The largest condition number :math:`\kappa_L`, :math:`\kappa_K` of a
+   candidate of the selection (Eq. :math:numref:`kKAPPA`). The defaults were measured on W-H-C,
+   ethanol and a five-element alloy, with the bispectrum SO4 and kACE, by running each scan
+   several times. The runs of a two-stage scan agree on the held-out errors of the candidates
+   within :math:`6 \times 10^{-4}` with the bound at :math:`10^{12}`; they differ by up to 12 %
+   with :math:`10^{13}` and by 80 % with :math:`10^{14}`. The runs of a sequential or of a
+   one-stage scan agree within :math:`4 \times 10^{-5}` up to :math:`10^{14}`. ``MILADY`` stops
+   with a message if no point of the grid is a candidate. ``kernel_ridge_kappa_max = 0.d0``
+   removes the check.
+
+   Default ``1.d12`` with ``kernel_fit = 'two_stage_joint'``, ``1.d14`` with ``'sequential'`` and
+   ``'one_stage_joint'``
+
+.. option::  lambda_linear, lambda_kernel (real)
+
+   :math:`k_2` options. :math:`\eta_L` and :math:`\eta_K` of a fit without a scan
+   (``'absolute'`` or ``'relative'``).
+
+   Default ``1.d-4`` for both
+
+.. option::  lambda_linear_min, lambda_linear_max, lambda_linear_number (real, real, integer)
+
+   :math:`k_2` options. The grid of :math:`\eta_L`: ``lambda_linear_number`` values, logarithmic,
+   from ``lambda_linear_min`` to ``lambda_linear_max``.
+
+   Default ``1.d-12``, ``1.d0``, ``17``. Builds of the afternoon of 2026-12-23 had ``1.d-8``,
+   too high for the W databases
+
+.. option::  lambda_kernel_min, lambda_kernel_max, lambda_kernel_number (real, real, integer)
+
+   :math:`k_2` options. The grid of :math:`\eta_K` with ``kernel_ridge_grid = 'independent'``.
+
+   Default ``1.d-12``, ``1.d0``, ``17``
+
+.. option::  lambda_ratio, lambda_ratio_list (real)
+
+   :math:`k_2` options. The ratios :math:`\rho = \eta_K / \eta_L` of
+   ``kernel_ridge_grid = 'fixed_ratio'``: one value, or a list of up to 64 values, which has
+   precedence, for instance ``lambda_ratio_list = 1.d-2, 1.d-1, 1.d0, 1.d1, 1.d2``.
+
+   Default ``lambda_ratio = 1.d0``, no list
+
+.. option::  kernel_write_spectrum, kernel_write_effective_rank, kernel_write_condition_number (logical)
+
+   :math:`k_2` options. The diagnostics at the final penalties (`Diagnostics and files`_).
+
+   Default ``.true.``
+
+.. option::  kernel_fit_engine (character)
+
+   :math:`k_2` option. ``'auto'``: the code of the former fit for ``'sequential'`` with
+   ``'legacy'`` and no scan, the code of 2026-12-23 otherwise; ``'new'``: the code of 2026-12-23
+   always (the former objective, computed from :math:`\mathbf{R}`); ``'former'``: the code of
+   the former fit, with those three values only.
+
+   Default ``kernel_fit_engine = 'auto'``
+
+What to use for the fit
+"""""""""""""""""""""""
+
+Add three lines to the input of the fit:
+
+.. code-block:: fortran
+
+   kernel_fit = 'two_stage_joint'       ! the two blocks together
+   kernel_ridge_scaling = 'relative'    ! penalties relative to the columns of each block
+   kernel_ridge_scan = 'spectral'       ! the two penalties chosen on held-out configurations
+
+and leave the other options of this section at their defaults. ``lambda_krr`` is then not used.
+
+Tests of December 2026, on the test configurations (energies in meV/atom, forces in eV/Å). The
+former fit is the best of ``lambda_krr = 1.d-3``, ``1.d-6`` and ``1.d-9`` for each error, a choice
+made on the test set; for the W database it is the ``lambda_krr = 1.d-8`` tuned by hand. HEA5 is
+a five-element alloy; its energies are given without one class of distorted cells that every fit
+extrapolates.
+
+.. list-table:: Test RMSE of the former fit and of the fit with the three lines above
+   :header-rows: 1
+   :widths: 22 13 13 10 13 13 16
+
+   * - database, descriptor
+     - forces, former
+     - forces, joint
+     - change
+     - energy, former
+     - energy, joint
+     - selected :math:`\eta_L`, :math:`\eta_K`
+   * - W, BSO4
+     - 0.1069
+     - 0.1030
+     - −3.6 %
+     - 5.03
+     - 5.04
+     - 6e-12, 1e-12
+   * - W-H-C, BSO4
+     - 0.1237
+     - 0.1171
+     - −5.4 %
+     - 7.82
+     - 9.05
+     - 6e-12, 6e-12
+   * - ethanol, BSO4
+     - 0.0983
+     - 0.0832
+     - −15.3 %
+     - 2.24
+     - 1.81
+     - 3e-8, 1e-6
+   * - HEA5, BSO4
+     - 0.4612
+     - 0.4341
+     - −5.9 %
+     - 40.2
+     - 32.2
+     - 1e-6, 2e-7
+   * - W-H-C, kACE
+     - 0.1404
+     - 0.1326
+     - −5.5 %
+     - 9.64
+     - 8.50
+     - 6e-6, 3e-8
+   * - ethanol, kACE
+     - 0.0769
+     - 0.0675
+     - −12.2 %
+     - 1.80
+     - 1.60
+     - 2e-7, 3e-5
+   * - HEA5, kACE
+     - 0.2969
+     - 0.2832
+     - −4.6 %
+     - 12.3
+     - 15.4
+     - 6e-9, 3e-5
+
+What these tests show:
+
+-  The force error is lower on the seven cases, by 4 to 15 %. The energy error follows on four
+   of them and does not change on the W database; it is higher on W-H-C with BSO4 (against
+   ``lambda_krr = 1.d-3``, whose forces are 22 % worse) and on HEA5 with kACE.
+-  The gain comes from fitting the two blocks together: ``kernel_fit = 'sequential'`` with the
+   same scan only reaches the former fit (−3 to +5 % on the forces).
+-  The selected penalties differ by seven orders of magnitude between the databases, although
+   they are relative: no fixed value replaces the scan. :math:`\eta_L = \eta_K = 10^{-3}`
+   without a scan gives 1.2 to 2.6 times the force error of the scan, and 7 times on the W
+   database.
+-  ``kernel_ridge_select``: the forces never failed. ``'loss'`` gave a force error 7 % higher on
+   the W database, where a class weighted :math:`2 \times 10^{8}` decides it; ``'balanced'`` gave
+   one 18 % higher on HEA5 with kACE, where it trades the forces for the energy.
+-  Cost: the scan of the 17 × 17 points takes 8 to 38 s on 16 to 64 MPI ranks (927 to 2103 kernel
+   columns), after 1 to 15 s for :math:`\mathbf{R}`.
+
+Limits:
+
+-  The held-out configurations are training configurations. The scan chooses the penalties; it
+   cannot see that a test set lies farther from the training set than they do.
+-  If the selected point is on the border of the grid (W database above: :math:`\eta_K` is the
+   lowest of the grid), lower ``lambda_kernel_min`` or ``lambda_linear_min``: the points that
+   become too ill-conditioned are left out by ``kernel_ridge_kappa_max``.
+-  On a plateau of the criterion two runs can select two neighbouring points: the errors are the
+   same to six digits, the weights of the ``.pot`` differ in their fourth digit.
+-  ``'one_stage_joint'`` gives the errors of ``'two_stage_joint'`` when its list of ratios holds
+   the ratio of the best point; a scan of the two penalties needs only ``'two_stage_joint'``.
+
+The measurements are detailed in ``docs/README_kernels.md`` of MiLaDy (§10).
+
+
 Selections of kernel sparse points
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
-In ``Milady`` the selection of sparse points (``ml_type=-2`` and ``write_kernel_matrix=.true.``)
+In ``Milady`` the selection of sparse points (the second phase of a kernel fit; alone, a run with
+``ml_type=-2`` and ``write_kernel_matrix=.true.``)
 is driven by our intuition based on physics considerations 
 that some parts of the database are more important than the others. 
 For example if we are interested in having nice elastic constants we will make a 
@@ -380,8 +1139,9 @@ the source tree.
       ``cur_rval`` and ``cur_eps``) together with ``power_mcd``.
 
    -  ``kernel_dump=5`` the bins of ``kernel_dump=1``, weighted by the residual of a
-      linear fit of the same descriptor (``kernel_linear_pot``). Run the linear fit
-      first, in the same database and with the same descriptor and ZBL settings.
+      linear fit of the same descriptor (``kernel_linear_pot``). In a kernel fit this is
+      the linear fit of the first phase of the run. Alone (``ml_type=-2``), run the linear
+      fit first, in the same database and with the same descriptor and ZBL settings.
 
    .. note::
       The CUR-based selections (``kernel_dump=3`` and ``kernel_dump=4``) no longer
@@ -476,7 +1236,8 @@ the source tree.
 .. option::  kernel_linear_pot (character)
 
    :math:`k_1` option. ``kernel_dump=5``: the potential file of the linear fit, e.g.
-   ``"../lin/bso4_snap1_params.pot"``.
+   ``"../lin/bso4_snap1_params.pot"``. In a kernel fit the default is the potential that the
+   first phase of the run has just written.
 
    Default ``<descriptor>_snap1_params.pot`` in the run directory 
 
@@ -497,17 +1258,20 @@ Tests on three databases (W, W-H-C and rMD17 ethanol), with the BSO4 and kACE de
   asked, the test energy error of a W kACE kernel (:math:`D = 388`) fell from 7.4 to 5.9 meV/atom,
   while a W BSO4 kernel (:math:`D = 55`) stayed at 6.2 to 6.3 meV/atom. Check the convergence on your
   test set.
-- ``kernel_dump=5`` needs a linear fit first. It gave the lowest errors in two cases out of twelve
+- ``kernel_dump=5`` uses the linear fit of the first phase. It gave the lowest errors in two cases out of twelve
   on W and W-H-C (W BSO4 with 4000 points, the energy only; W-H-C kACE with 16 000 points).
 - The selection takes seconds to tens of seconds, the fit minutes: choose the algorithm by the
   errors.
-- Tune ``sigma_kernel``, ``kernel_power`` and ``lambda_krr`` for each descriptor before comparing
-  descriptors.
+- Tune ``kernel_power`` and the penalties of the fit for each descriptor before comparing
+  descriptors: ``lambda_krr`` with the former fit, or a scan of the two penalties
+  (`The scan of the penalties`_), which removes that choice.
+
+.. _sec:kernel_memory:
 
 Parallel runs and memory
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-Both steps share out the configurations of the database between groups of ``procs_per_file``
+The selection and the fit share out the configurations of the database between groups of ``procs_per_file``
 MPI ranks. A group computes the descriptors of a contiguous block of configurations (in
 :math:`k_2`, also their rows of the design matrix); the ranks of a group share the atoms of each
 configuration. The blocks have equal costs, the cost of a configuration being its number of atoms
@@ -551,21 +1315,52 @@ components). The output gives the share of the largest group:
 :math:`D \times D` matrices: about 0.5 GB per rank for :math:`2.4 \times 10^5` atoms and
 :math:`D = 1236`.
 
-The kernel fit holds the design matrix, one row per energy, force and stress component
-(:math:`N_\mathrm{obs}` rows) and one column per linear parameter and per sparse point. Use
-``scalapack_driver=.true.``: without it the whole matrix is on every rank and the solve runs on
-rank 0. With it, a rank needs about
+A fit holds the design matrix, one row per energy, force and stress component
+(:math:`N_\mathrm{obs}` rows) and one column per parameter (:math:`N_\mathrm{par}`: the linear
+parameters and, for a kernel, the sparse points): :math:`W = 8\,N_\mathrm{par}\,N_\mathrm{obs}`
+bytes. With ``scalapack_driver=.true.``, :math:`s` the share of the rows that the group of a rank
+computes (``procs_per_file``:math:`/P`; 1 with the default, one group) and :math:`J` the
+derivatives of one configuration (``jacobian_chunk_gb``), a fit goes through four stages:
 
-.. math::
+.. list-table::
+   :header-rows: 1
+   :widths: 14 30 56
 
-   8\, M\, N_\mathrm{obs}\, (p + 5) / P \quad \text{bytes},
+   * - stage
+     - memory of a rank
+     - what is held
+   * - build
+     - :math:`s\,W + W/P + J`
+     - the rows of the group on each of its ranks, the distributed matrix, the derivatives of
+       the configuration being computed
+   * - gather
+     - :math:`2\,s\,W + W/P`
+     - the rows of the group are sent to the distributed matrix from a copy
+   * - solve
+     - :math:`s\,W + c\,W/P`
+     - :math:`c` distributed copies: 3 for a linear model, 6 (and 0.07 GB) for the kernel fit
+       ``kernel_fit = 'sequential'`` without scan, 3 for the other kernel fits
+       (`Fit of the kernel weights`_)
+   * - test
+     - :math:`s\,W + (1 + r)\,W/P + J`
+     - what the solve left (:math:`r` = 1, 3 and 1.5), and the derivatives again
 
-:math:`p` being ``procs_per_file``: each rank keeps the rows of its group, and the solve holds
-about five distributed copies of the kernel block. Add about 1 GB per rank with BSO4 and 1.5 GB
-with kACE (GB of :math:`2^{30}` bytes, as ``ML: memory`` prints them). Example: 7950 points,
-:math:`N_\mathrm{obs} = 304\,094` (W database), 32 ranks, ``procs_per_file=4``: 5.1 GB by the
-formula, a peak of 5.9 GB per rank. To fit more points, add ranks, or give each rank more memory
-(fewer ranks per node).
+The estimate printed at the start of a run is the largest of the four, plus the memory that the
+run already holds. Three consequences:
+
+-  with the default ``procs_per_file`` (one group) every rank holds all the rows: the peak is
+   the gather, :math:`2\,W` per rank whatever the number of ranks. With ``procs_per_file=1`` it
+   is :math:`(1 + c)\,W/P`. When another value of ``procs_per_file`` brings the estimate below
+   80 % of its value, the output gives it;
+-  without ``scalapack_driver`` the whole matrix is on every rank and the solve runs on rank 0,
+   in :math:`3\,W` for a linear model and :math:`5\,W` for a kernel;
+-  to fit more points, add ranks, or give each rank more memory (fewer ranks per node).
+
+Example (GB of :math:`2^{30}` bytes): 7950 points, :math:`N_\mathrm{obs} = 304\,094` (W
+database), 32 ranks, ``procs_per_file=4``, kernel fit ``'sequential'``: :math:`W` = 18.1 GB,
+solve stage :math:`(4 + 6)\,W/32` + 0.07 = 5.7 GB, measured peak 5.9 GB per rank. On the test
+runs of December 2026 (6 to 32 ranks, 0.3 to 1.1 GB of design matrix) the estimate is within
+17 % of the measured peak.
 
 
 

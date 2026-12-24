@@ -18,7 +18,9 @@ Here we describe the key words controlling the settings of models in ``input.ml`
   | ``ml_type=0`` | Regression using basis functions           |
   |               | (e.g. LML, QNML, polynomial chaos, etc.)   |
   +---------------+--------------------------------------------+
-  | ``ml_type=1`` | Kernel ridge regression                    |
+  | ``ml_type=1`` | Kernel ridge regression, in one run:       |
+  |               | linear fit, selection of the sparse        |
+  |               | points, kernel fit                         |
   +---------------+--------------------------------------------+
   | ``ml_type=2`` | *Reserved only for advanced users*         |
   +---------------+--------------------------------------------+
@@ -26,8 +28,9 @@ Here we describe the key words controlling the settings of models in ``input.ml`
   +---------------+--------------------------------------------+
   | ``ml_type=-1``| Compute descriptors only without any fit   |
   +---------------+--------------------------------------------+
-  | ``ml_type=-2``| Analyze the data and, if required, make    |
-  |               | a choice of kernel to use in ``ml_type=1`` |
+  | ``ml_type=-2``| Analyze the data and, if required, select  |
+  |               | the sparse points of a kernel alone (a run |
+  |               | with ``ml_type=1`` selects them itself)    |
   +---------------+--------------------------------------------+
 
 
