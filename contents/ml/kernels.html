@@ -59,8 +59,20 @@
 <li class="toctree-l1"><a class="reference internal" href="model.html">ML tasks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="model.html#regression-models">Regression models</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Kernels</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#one-run">One run</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#kernels-definitions">Kernels definitions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#files-of-a-kernel-potential">Files of a kernel potential</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#chemistry-of-the-kernel">Chemistry of the kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#fit-of-the-kernel-weights">Fit of the kernel weights</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#one-objective-two-penalties">One objective, two penalties</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#three-strategies">Three strategies</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#how-it-is-computed">How it is computed</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-scan-of-the-penalties">The scan of the penalties</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#diagnostics-and-files">Diagnostics and files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#options-of-the-fit">Options of the fit</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#what-to-use-for-the-fit">What to use for the fit</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#selections-of-kernel-sparse-points">Selections of kernel sparse points</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#choosing-the-sparse-points">Choosing the sparse points</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#parallel-runs-and-memory">Parallel runs and memory</a></li>
@@ -122,12 +134,180 @@
   <section id="kernels">
 <span id="sec-kernel"></span><h1>Kernels<a class="headerlink" href="#kernels" title="Permalink to this heading"></a>
 </h1>
-<p>Kernel regression is activated when <code class="docutils literal notranslate"><span class="pre">MILADY</span></code> is executed in the mode <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>.
-The generation of a kernel potential is made in two steps as it is described
-in <a class="reference internal" href="../examples/04_ex_kernel.html#ex-kernel-poly"><span class="std std-ref">Examples</span></a> : (i) firstly, using <code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> mode with an
-appropriate algorithm we choose the sparse points that define the kernel and (ii)
-the parametrization of the kernel using the mode <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>. Here we will note the options for the
-first step as <span class="math notranslate nohighlight">\(k_1\)</span>, whilst for the second <span class="math notranslate nohighlight">\(k_2\)</span>.</p>
+<p>A kernel potential adds to the linear model of the descriptor a linear combination of kernel
+features of the same descriptor. With <span class="math notranslate nohighlight">\(\mathbf{D}_a\)</span> the descriptor of the atom <span class="math notranslate nohighlight">\(a\)</span>,
+<span class="math notranslate nohighlight">\(\mu_a\)</span> its species and <span class="math notranslate nohighlight">\(\varphi_k\)</span> the <span class="math notranslate nohighlight">\(M\)</span> features of the kernel (one per
+sparse point, or random features), the energy is</p>
+<div class="math notranslate nohighlight" id="equation-kmodel">
+<span class="eqno">(1)<a class="headerlink" href="#equation-kmodel" title="Permalink to this equation"></a></span>\[E = \sum_a \left[ w_0 + \mathbf{w}_D \cdot \mathbf{D}_a + \sum_{k=1}^{M} A_{\mu_a k}\, \varphi_k(\mathbf{D}_a) \right]\]</div>
+<p>The model is linear in its weights <span class="math notranslate nohighlight">\(w_0\)</span>, <span class="math notranslate nohighlight">\(\mathbf{w}_D\)</span> and <span class="math notranslate nohighlight">\(\mathbf{A}\)</span>,
+which are fitted on the energies, forces and stresses of the database. By default the kernel
+weights do not depend on the species, <span class="math notranslate nohighlight">\(A_{\mu k} = w_k\)</span>.</p>
+<p>A kernel potential is made in one run, <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>, as in the <a class="reference internal" href="../examples/04_ex_kernel.html#ex-kernel-poly"><span class="std std-ref">Examples</span></a>.
+The run has three phases (<a class="reference internal" href="#one-run">One run</a>):</p>
+<ol class="arabic simple">
+<li><p>a linear fit with the same descriptor;</p></li>
+<li><p>the selection of the sparse points (its options are noted <span class="math notranslate nohighlight">\(k_1\)</span> below). The random
+features (<code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">7</span></code>) do not need it;</p></li>
+<li><p>the fit of the kernel weights (options noted <span class="math notranslate nohighlight">\(k_2\)</span>).</p></li>
+</ol>
+<p>This page describes, in this order: the run and its memory (<a class="reference internal" href="#one-run">One run</a>), the kernels
+(<a class="reference internal" href="#kernels-definitions">Kernels definitions</a>), the files that a fit writes (<a class="reference internal" href="#files-of-a-kernel-potential">Files of a kernel potential</a>), the
+dependence of the kernel weights on the species (<a class="reference internal" href="#chemistry-of-the-kernel">Chemistry of the kernel</a>), the fit
+(<a class="reference internal" href="#fit-of-the-kernel-weights">Fit of the kernel weights</a>), the sparse points (<a class="reference internal" href="#selections-of-kernel-sparse-points">Selections of kernel sparse points</a>,
+<a class="reference internal" href="#choosing-the-sparse-points">Choosing the sparse points</a>) and the cost (<a class="reference internal" href="#parallel-runs-and-memory">Parallel runs and memory</a>).</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><strong>What to use</strong>, from the tests of December 2026 on W, W-H-C, rMD17 ethanol and two
+high-entropy alloys, with the bispectrum SO4 and kACE descriptors:</p>
+<ul class="simple">
+<li><p>sparse points: CUR, <code class="docutils literal notranslate"><span class="pre">kernel_dump</span> <span class="pre">=</span> <span class="pre">3</span></code> (<a class="reference internal" href="#choosing-the-sparse-points">Choosing the sparse points</a>);</p></li>
+<li><p>fit: <code class="docutils literal notranslate"><span class="pre">kernel_fit</span> <span class="pre">=</span> <span class="pre">'two_stage_joint'</span></code>, <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scaling</span> <span class="pre">=</span> <span class="pre">'relative'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan</span> <span class="pre">=</span> <span class="pre">'spectral'</span></code>, which choose the two penalties of the fit on held-out
+configurations (<a class="reference internal" href="#what-to-use-for-the-fit">What to use for the fit</a>);</p></li>
+<li><p>species: with a descriptor that holds one block per central species (ACE with
+<code class="docutils literal notranslate"><span class="pre">ace_chem</span> <span class="pre">=</span> <span class="pre">1</span></code>) keep <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'shared'</span></code>, or <code class="docutils literal notranslate"><span class="pre">'diagonal'</span></code> for a faster fit
+and a faster potential; with a descriptor that does not see the central atom (bispectrum
+SO4) use weights per species, <code class="docutils literal notranslate"><span class="pre">'diagonal'</span></code> or <code class="docutils literal notranslate"><span class="pre">'multihead'</span></code>
+(<a class="reference internal" href="#chemistry-of-the-kernel">Chemistry of the kernel</a>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">5</span></code>: keep the default <code class="docutils literal notranslate"><span class="pre">kernel_epsilon</span> <span class="pre">=</span> <span class="pre">0.1d0</span></code>;</p></li>
+<li><p>random features: scan <code class="docutils literal notranslate"><span class="pre">length_kernel</span></code>.</p></li>
+</ul>
+</div>
+<section id="one-run">
+<span id="sec-kernel-one-run"></span><h2>One run<a class="headerlink" href="#one-run" title="Permalink to this heading"></a>
+</h2>
+<p>Until December 2026 a kernel potential with sparse points took three runs in the same directory:
+a linear fit (<code class="docutils literal notranslate"><span class="pre">ml_type=0</span></code>), the selection of the points (<code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> with
+<code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.true.</span></code>) and the kernel fit (<code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>). The three runs exchanged two
+small files and nothing else. A kernel fit now runs the same three phases one after the other,
+with the same files:</p>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 44%">
+<col style="width: 40%">
+</colgroup>
+<thead>
+<tr class="row-odd">
+<th class="head"><p>phase</p></th>
+<th class="head"><p>what it does and writes</p></th>
+<th class="head"><p>large arrays, released before the next phase</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even">
+<td>
+<ol class="arabic simple">
+<li><p>linear fit</p></li>
+</ol>
+</td>
+<td><p>the fit of <code class="docutils literal notranslate"><span class="pre">ml_type=0</span></code> with the same descriptor: <code class="docutils literal notranslate"><span class="pre">&lt;desc&gt;_snap1_params.pot</span></code>,
+<code class="docutils literal notranslate"><span class="pre">lammps_&lt;desc&gt;_snap1_params.pot</span></code> and the errors of the linear model</p></td>
+<td><p>design matrix, <span class="math notranslate nohighlight">\((1 + D) \times N_\mathrm{obs}\)</span></p></td>
+</tr>
+<tr class="row-odd">
+<td>
+<ol class="arabic simple" start="2">
+<li><p>selection</p></li>
+</ol>
+</td>
+<td><p>the selection of the sparse points (<a class="reference internal" href="#selections-of-kernel-sparse-points">Selections of kernel sparse points</a>):
+<code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code> and the statistics files</p></td>
+<td><p>descriptors of the atoms, <span class="math notranslate nohighlight">\(8 D\)</span> bytes per atom, and a few <span class="math notranslate nohighlight">\(D \times D\)</span>
+matrices</p></td>
+</tr>
+<tr class="row-even">
+<td>
+<ol class="arabic simple" start="3">
+<li><p>kernel fit</p></li>
+</ol>
+</td>
+<td><p>reads <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code> and fits the weights (<a class="reference internal" href="#fit-of-the-kernel-weights">Fit of the kernel weights</a>):
+<code class="docutils literal notranslate"><span class="pre">&lt;desc&gt;_kernl_params.pot</span></code>, <code class="docutils literal notranslate"><span class="pre">kernel.xml</span></code> (<a class="reference internal" href="#files-of-a-kernel-potential">Files of a kernel potential</a>)</p></td>
+<td><p>design matrix, <span class="math notranslate nohighlight">\((1 + D + M) \times N_\mathrm{obs}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>One input file holds the options of the three phases: the model and the descriptor, the options
+<span class="math notranslate nohighlight">\(k_1\)</span> of the selection and the options <span class="math notranslate nohighlight">\(k_2\)</span> of the kernel.</p>
+<p>Each phase releases its large arrays before the next one starts, so the memory peak of the run
+is the largest of the three phases, not their sum. The output gives the resident memory of a
+rank after each release, and every fit, linear or kernel, starts with an estimate of the memory
+per MPI rank, before anything is allocated, and ends with the peak that was measured:</p>
+<div class="highlight-none notranslate">
+<div class="highlight"><pre><span></span>ML memory: estimate per rank, in GB of 2**30 bytes: 16 ranks in 4 group(s) of 4 (procs_per_file)
+ML memory:   database: 2249 configurations (1721 train), 19521 atoms (15563 train), 40979 rows of the fit
+ML memory:   now (code, tables of the descriptor, MPI): 0.118 GB
+ML memory:   linear fit: design matrix 56 x 40979 (0.017 GB in all): build 0.007, gather 0.010, solve 0.007, test 0.008 GB
+ML memory:   selection: descriptors 55 x 1220 atoms on a rank, D x D matrices: 0.001 GB
+ML memory:   kernel fit: design matrix 2056 x 40979, 1 x at most 2000 kernel columns (0.628 GB in all): build 0.260, gather 0.355, solve 0.464, test 0.378 GB
+ML memory:   in build and test, the Jacobians of one configuration: 34 atoms on a rank, about 39 neighbours: 0.062 GB
+ML memory:   estimated peak per rank: 0.582 GB
+ML: kernel fit in one run, phase 1 of 3: linear fit (bso4_snap1_params.pot)
+ML: memory after the linear fit (released)  max over ranks: VmRSS     0.14 GB   peak VmHWM     0.15 GB
+ML: kernel fit in one run, phase 2 of 3: selection of the sparse points (kernel_dump = 3, kernel_matrix.dat)
+ML: memory after the selection (released)   max over ranks: VmRSS     0.14 GB   peak VmHWM     0.15 GB
+ML: kernel fit in one run, phase 3 of 3: kernel fit
+ML memory: kernel fit with the 1776 points selected (2000 asked): design matrix 1832 x 40979 (0.559 GB in all): build 0.232, gather 0.316, solve 0.421, test 0.337 GB per rank (0.464 estimated at the start); estimated peak of the run 0.539 GB
+ML memory: peak measured per rank (VmHWM, largest rank): 0.578 GB; estimated: 0.539 GB
+</pre></div>
+</div>
+<p>The four numbers of a fit are its stages (<a class="reference internal" href="#parallel-runs-and-memory">Parallel runs and memory</a>). The number of sparse
+points is known after the selection only: the first estimate takes the number of points asked
+(<code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span> <span class="pre">+</span> <span class="pre">np_kernel_full</span></code>), and a second line gives the kernel fit again with the
+points that were kept.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The output of a kernel fit holds the errors of the linear fit first (phase 1), then those of
+the kernel fit (phase 3), each under the banner of its phase. The files <code class="docutils literal notranslate"><span class="pre">train_*.out</span></code> and
+<code class="docutils literal notranslate"><span class="pre">test_*.out</span></code> are those of the kernel fit.</p>
+</div>
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_sparse_points_only">
+<span id="cmdoption-arg-kernel-sparse-points-only"></span><span class="sig-name descname"><span class="pre">kernel_sparse_points_only</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_sparse_points_only" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p>If <code class="docutils literal notranslate"><span class="pre">.true.</span></code>, the run stops after the selection: it leaves the linear potential and
+<code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>, and no kernel potential. For several kernel fits on the same sparse
+points: one run with this option, then the fits with <code class="docutils literal notranslate"><span class="pre">kernel_sparse_points_read=.true.</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_sparse_points_only</span> <span class="pre">=</span> <span class="pre">.false.</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_sparse_points_read">
+<span id="cmdoption-arg-kernel-sparse-points-read"></span><span class="sig-name descname"><span class="pre">kernel_sparse_points_read</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_sparse_points_read" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p>If <code class="docutils literal notranslate"><span class="pre">.true.</span></code>, the phases 1 and 2 are skipped and the sparse points of <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>
+are read. <code class="docutils literal notranslate"><span class="pre">MILADY</span></code> stops with a message if the file is not in the run directory or was
+written for another descriptor.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_sparse_points_read</span> <span class="pre">=</span> <span class="pre">.false.</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_linear_fit">
+<span id="cmdoption-arg-kernel-linear-fit"></span><span class="sig-name descname"><span class="pre">kernel_linear_fit</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_linear_fit" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p>If <code class="docutils literal notranslate"><span class="pre">.false.</span></code>, the run has no phase 1. The option is not followed when the selection needs
+the potential of the linear fit (<code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code>, or <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'low_rank'</span></code> with
+<code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span> <span class="pre">=</span> <span class="pre">'preconditioned_target_svd'</span></code>) and <code class="docutils literal notranslate"><span class="pre">kernel_linear_pot</span></code> is not
+given.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_linear_fit</span> <span class="pre">=</span> <span class="pre">.true.</span></code></p>
+</dd>
+</dl>
+
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> with <code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.true.</span></code> still runs the selection alone, as before.
+An input file of the former third run (<code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>) now selects the points again with the
+<span class="math notranslate nohighlight">\(k_1\)</span> options that it holds: add <code class="docutils literal notranslate"><span class="pre">kernel_sparse_points_read=.true.</span></code> to keep the points
+of an existing <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>.</p>
+</div>
+</section>
 <section id="kernels-definitions">
 <h2>Kernels definitions<a class="headerlink" href="#kernels-definitions" title="Permalink to this heading"></a>
 </h2>
@@ -143,21 +323,21 @@ first step as <span class="math notranslate nohighlight">\(k_1\)</span>, whilst 
 <li>
 <p><code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">1</span></code> Square-exponential kernel</p>
 <div class="math notranslate nohighlight" id="equation-kse">
-<span class="eqno">(1)<a class="headerlink" href="#equation-kse" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}^{s,a}, \mathbf{x}^m)  =  \sigma^2 \exp{-\frac{|\mathbf{D}^{s,a} - \mathbf{x}^m |^2}{2l^2}}\]</div>
+<span class="eqno">(2)<a class="headerlink" href="#equation-kse" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}^{s,a}, \mathbf{x}^m)  =  \sigma^2 \exp{-\frac{|\mathbf{D}^{s,a} - \mathbf{x}^m |^2}{2l^2}}\]</div>
 <p>the values to define are <span class="math notranslate nohighlight">\(\sigma\)</span> and <span class="math notranslate nohighlight">\(l\)</span>. The sparse points
 are used as they were selected.</p>
 </li>
 <li>
 <p><code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">4</span></code> Polynomial kernel, normalised</p>
 <div class="math notranslate nohighlight" id="equation-kpo">
-<span class="eqno">(2)<a class="headerlink" href="#equation-kpo" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}^{s,a}, \mathbf{x}^m)  =  \frac{f(\mathbf{D}^{s,a}, \mathbf{x}^m)}{\sqrt{f(\mathbf{D}^{s,a}, \mathbf{D}^{s,a})\, f(\mathbf{x}^m, \mathbf{x}^m)}}, \qquad
+<span class="eqno">(3)<a class="headerlink" href="#equation-kpo" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}^{s,a}, \mathbf{x}^m)  =  \frac{f(\mathbf{D}^{s,a}, \mathbf{x}^m)}{\sqrt{f(\mathbf{D}^{s,a}, \mathbf{D}^{s,a})\, f(\mathbf{x}^m, \mathbf{x}^m)}}, \qquad
 f(\mathbf{x}, \mathbf{y}) = \left(\sigma^2 + \frac{\mathbf{x} \cdot  \mathbf{y} }{2l^2}  \right)^p\]</div>
 <p>the values to define are <span class="math notranslate nohighlight">\(\sigma\)</span>, <span class="math notranslate nohighlight">\(l\)</span> and <span class="math notranslate nohighlight">\(p\)</span>.</p>
 </li>
 <li>
 <p><code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">5</span></code> Polynomial kernel scaled, regularized</p>
 <div class="math notranslate nohighlight" id="equation-kpos">
-<span class="eqno">(3)<a class="headerlink" href="#equation-kpos" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}^{s,a}, \mathbf{x}^m)  =  \sigma^2 \left( \frac{\mathbf{D}^{s,a} \cdot \mathbf{x}^m }{\sqrt{|\mathbf{D}^{s,a}|^2 + \varepsilon^2}\, |\mathbf{x}^m|}  \right)^p\]</div>
+<span class="eqno">(4)<a class="headerlink" href="#equation-kpos" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}^{s,a}, \mathbf{x}^m)  =  \sigma^2 \left( \frac{\mathbf{D}^{s,a} \cdot \mathbf{x}^m }{\sqrt{|\mathbf{D}^{s,a}|^2 + \varepsilon^2}\, |\mathbf{x}^m|}  \right)^p\]</div>
 <p>the values to define are <span class="math notranslate nohighlight">\(\sigma\)</span>, <span class="math notranslate nohighlight">\(p\)</span> and <span class="math notranslate nohighlight">\(\varepsilon\)</span>
 (<code class="docutils literal notranslate"><span class="pre">kernel_epsilon</span></code>). With <span class="math notranslate nohighlight">\(\varepsilon &gt; 0\)</span> (the default since
 2026-12-21) the kernel is smooth everywhere and zero at
@@ -181,7 +361,7 @@ descriptor is mapped on <span class="math notranslate nohighlight">\(F =\)</span
 <span class="math notranslate nohighlight">\(\varphi_i\)</span>, drawn at the beginning of the fit, and the kernel is
 their inner product</p>
 <div class="math notranslate nohighlight" id="equation-krffdot">
-<span class="eqno">(4)<a class="headerlink" href="#equation-krffdot" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}, \mathbf{D}')  \approx  \sum_{i=1}^{F} \varphi_i(\mathbf{D})\, \varphi_i(\mathbf{D}')\]</div>
+<span class="eqno">(5)<a class="headerlink" href="#equation-krffdot" title="Permalink to this equation"></a></span>\[\tilde{k}(\mathbf{D}, \mathbf{D}')  \approx  \sum_{i=1}^{F} \varphi_i(\mathbf{D})\, \varphi_i(\mathbf{D}')\]</div>
 <p>The features are chosen by <code class="docutils literal notranslate"><span class="pre">kernel_random_type</span></code> (see below): random
 Fourier features, with isotropic frequencies or with the covariance of the
 database, or products of random projections.</p>
@@ -215,16 +395,16 @@ the repository rewrites an input file.</p>
 <li>
 <p><code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">1</span></code> Random Fourier features</p>
 <div class="math notranslate nohighlight" id="equation-krff">
-<span class="eqno">(5)<a class="headerlink" href="#equation-krff" title="Permalink to this equation"></a></span>\[\varphi_i(\mathbf{D}) = \sigma \sqrt{\frac{2}{F}} \cos\left( \boldsymbol{\omega}_i \cdot \mathbf{D} + b_i \right) , \quad i = 1, \ldots, F\]</div>
+<span class="eqno">(6)<a class="headerlink" href="#equation-krff" title="Permalink to this equation"></a></span>\[\varphi_i(\mathbf{D}) = \sigma \sqrt{\frac{2}{F}} \cos\left( \boldsymbol{\omega}_i \cdot \mathbf{D} + b_i \right) , \quad i = 1, \ldots, F\]</div>
 <p>with phases <span class="math notranslate nohighlight">\(b_i\)</span> uniform on <span class="math notranslate nohighlight">\([0, 2\pi]\)</span> and frequencies
 <span class="math notranslate nohighlight">\(\boldsymbol{\omega}_i = \boldsymbol{\xi}_i / (l \sqrt{2})\)</span>, the
 components of <span class="math notranslate nohighlight">\(\boldsymbol{\xi}_i\)</span> being drawn independently from
-the law <code class="docutils literal notranslate"><span class="pre">krff_type</span></code>. With Gaussian frequencies <a class="reference internal" href="#equation-krffdot">(4)</a>
+the law <code class="docutils literal notranslate"><span class="pre">krff_type</span></code>. With Gaussian frequencies <a class="reference internal" href="#equation-krffdot">(5)</a>
 approaches <span class="math notranslate nohighlight">\(\sigma^2 \exp(-|\mathbf{D} - \mathbf{D}'|^2 / 4 l^2)\)</span>:
-the square-exponential kernel <a class="reference internal" href="#equation-kse">(1)</a> of length
+the square-exponential kernel <a class="reference internal" href="#equation-kse">(2)</a> of length
 <span class="math notranslate nohighlight">\(l \sqrt{2}\)</span>.</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">2</span></code> Random Fourier features <a class="reference internal" href="#equation-krff">(5)</a>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">2</span></code> Random Fourier features <a class="reference internal" href="#equation-krff">(6)</a>
 whose frequencies follow the covariance <span class="math notranslate nohighlight">\(\Sigma\)</span> of the descriptors
 of the database,
 <span class="math notranslate nohighlight">\(\boldsymbol{\omega}_i \sim \mathcal{N}(\mathbf{0}, \Sigma^{-1} / 2 l^2)\)</span>.
@@ -237,10 +417,10 @@ huge and the features follow the rounding of the descriptor.</p></li>
 <li>
 <p><code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">3</span></code> Products of random projections</p>
 <div class="math notranslate nohighlight" id="equation-krpo">
-<span class="eqno">(6)<a class="headerlink" href="#equation-krpo" title="Permalink to this equation"></a></span>\[\varphi_i(\mathbf{D}) = \frac{1}{\sqrt{F}} \prod_{j=1}^{n} \boldsymbol{\omega}_{i,j} \cdot \mathbf{D}\]</div>
+<span class="eqno">(7)<a class="headerlink" href="#equation-krpo" title="Permalink to this equation"></a></span>\[\varphi_i(\mathbf{D}) = \frac{1}{\sqrt{F}} \prod_{j=1}^{n} \boldsymbol{\omega}_{i,j} \cdot \mathbf{D}\]</div>
 <p>with <span class="math notranslate nohighlight">\(n =\)</span> <code class="docutils literal notranslate"><span class="pre">np_omega</span></code> and every component of every
 <span class="math notranslate nohighlight">\(\boldsymbol{\omega}_{i,j}\)</span> equal to <span class="math notranslate nohighlight">\(+1\)</span> or <span class="math notranslate nohighlight">\(-1\)</span> with
-probability 1/2. <a class="reference internal" href="#equation-krffdot">(4)</a> approaches the polynomial kernel
+probability 1/2. <a class="reference internal" href="#equation-krffdot">(5)</a> approaches the polynomial kernel
 <span class="math notranslate nohighlight">\((\mathbf{D} \cdot \mathbf{D}')^n\)</span>.</p>
 </li>
 </ul>
@@ -259,9 +439,9 @@ the same from one run to the next and differ from one compiler to another.</p>
 <span id="cmdoption-arg-length-kernel"></span><span class="sig-name descname"><span class="pre">length_kernel</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-length_kernel" title="Permalink to this definition"></a>
 </dt>
 <dd>
-<p><span class="math notranslate nohighlight">\(k_2\)</span> option. It defines <span class="math notranslate nohighlight">\(l\)</span> of Eqs. <a class="reference internal" href="#equation-kse">(1)</a> and
-<a class="reference internal" href="#equation-kpo">(2)</a>, and the width of the frequencies of the Fourier features
-<a class="reference internal" href="#equation-krff">(5)</a>.</p>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. It defines <span class="math notranslate nohighlight">\(l\)</span> of Eqs. <a class="reference internal" href="#equation-kse">(2)</a> and
+<a class="reference internal" href="#equation-kpo">(3)</a>, and the width of the frequencies of the Fourier features
+<a class="reference internal" href="#equation-krff">(6)</a>.</p>
 <p>Default <code class="docutils literal notranslate"><span class="pre">length_kernel</span> <span class="pre">=</span> <span class="pre">0.7071d0</span></code> (<span class="math notranslate nohighlight">\(1/\sqrt{2}\)</span>)</p>
 </dd>
 </dl>
@@ -271,9 +451,9 @@ the same from one run to the next and differ from one compiler to another.</p>
 <span id="cmdoption-arg-sigma-kernel"></span><span class="sig-name descname"><span class="pre">sigma_kernel</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-sigma_kernel" title="Permalink to this definition"></a>
 </dt>
 <dd>
-<p><span class="math notranslate nohighlight">\(k_2\)</span> option. It defines <span class="math notranslate nohighlight">\(\sigma\)</span> of Eqs. <a class="reference internal" href="#equation-kse">(1)</a>,
-<a class="reference internal" href="#equation-kpo">(2)</a>, <a class="reference internal" href="#equation-kpos">(3)</a> and <a class="reference internal" href="#equation-krff">(5)</a>.
-In <code class="docutils literal notranslate"><span class="pre">Milady</span></code> for the polynomial kernel <a class="reference internal" href="#equation-kpo">(2)</a> the optimal value is 0.d0.</p>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. It defines <span class="math notranslate nohighlight">\(\sigma\)</span> of Eqs. <a class="reference internal" href="#equation-kse">(2)</a>,
+<a class="reference internal" href="#equation-kpo">(3)</a>, <a class="reference internal" href="#equation-kpos">(4)</a> and <a class="reference internal" href="#equation-krff">(6)</a>.
+In <code class="docutils literal notranslate"><span class="pre">Milady</span></code> for the polynomial kernel <a class="reference internal" href="#equation-kpo">(3)</a> the optimal value is 0.d0.</p>
 <p>Default <code class="docutils literal notranslate"><span class="pre">sigma_kernel</span> <span class="pre">=</span> <span class="pre">0.d0</span></code></p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
@@ -289,9 +469,9 @@ are all zero. <code class="docutils literal notranslate"><span class="pre">MILAD
 <span id="cmdoption-arg-kernel-power"></span><span class="sig-name descname"><span class="pre">kernel_power</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_power" title="Permalink to this definition"></a>
 </dt>
 <dd>
-<p><span class="math notranslate nohighlight">\(k_2\)</span> option. It defines <span class="math notranslate nohighlight">\(p\)</span> of Eqs. <a class="reference internal" href="#equation-kpo">(2)</a> and
-<a class="reference internal" href="#equation-kpos">(3)</a> (usually <code class="docutils literal notranslate"><span class="pre">kernel_power</span> <span class="pre">=</span> <span class="pre">4</span></code> is a reasonable value for
-<a class="reference internal" href="#equation-kpo">(2)</a>, at least on what we tested: Fe, W, some HEA and aspirin).</p>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. It defines <span class="math notranslate nohighlight">\(p\)</span> of Eqs. <a class="reference internal" href="#equation-kpo">(3)</a> and
+<a class="reference internal" href="#equation-kpos">(4)</a> (usually <code class="docutils literal notranslate"><span class="pre">kernel_power</span> <span class="pre">=</span> <span class="pre">4</span></code> is a reasonable value for
+<a class="reference internal" href="#equation-kpo">(3)</a>, at least on what we tested: Fe, W, some HEA and aspirin).</p>
 <p>Default <code class="docutils literal notranslate"><span class="pre">kernel_power</span> <span class="pre">=</span> <span class="pre">2.d0</span></code></p>
 </dd>
 </dl>
@@ -302,10 +482,10 @@ are all zero. <code class="docutils literal notranslate"><span class="pre">MILAD
 </dt>
 <dd>
 <p><span class="math notranslate nohighlight">\(k_2\)</span> option, <code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">5</span></code> only. It defines <span class="math notranslate nohighlight">\(\varepsilon\)</span> of
-Eq. <a class="reference internal" href="#equation-kpos">(3)</a> relative to the size of the descriptors:
+Eq. <a class="reference internal" href="#equation-kpos">(4)</a> relative to the size of the descriptors:
 <span class="math notranslate nohighlight">\(\varepsilon = \eta \times\)</span> median of <span class="math notranslate nohighlight">\(|\mathbf{D}|\)</span> over the
 training atoms, with <span class="math notranslate nohighlight">\(\eta\)</span> = <code class="docutils literal notranslate"><span class="pre">kernel_epsilon</span></code>. The selection of the
-sparse points (<code class="docutils literal notranslate"><span class="pre">ml_type</span> <span class="pre">=</span> <span class="pre">-2</span></code>) computes the median and writes it in
+sparse points (the second phase of the run) computes the median and writes it in
 <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>; the log of the fit gives <span class="math notranslate nohighlight">\(\eta\)</span>, the median and
 <span class="math notranslate nohighlight">\(\varepsilon\)</span>. <code class="docutils literal notranslate"><span class="pre">kernel_epsilon</span> <span class="pre">=</span> <span class="pre">0.d0</span></code> gives the former kernel, bit
 for bit, with a warning; a negative value stops <code class="docutils literal notranslate"><span class="pre">MILADY</span></code>.</p>
@@ -328,7 +508,7 @@ nothing.</p>
 </dt>
 <dd>
 <p><span class="math notranslate nohighlight">\(k_2\)</span> option. The number <span class="math notranslate nohighlight">\(n\)</span> of factors of each feature of
-<code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">3</span></code>, Eq. <a class="reference internal" href="#equation-krpo">(6)</a>: the degree of the
+<code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">3</span></code>, Eq. <a class="reference internal" href="#equation-krpo">(7)</a>: the degree of the
 polynomial kernel that the features approach. The number of features
 <span class="math notranslate nohighlight">\(F\)</span> of every random kernel is <code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code>.</p>
 <p>Default <code class="docutils literal notranslate"><span class="pre">np_omega</span> <span class="pre">=</span> <span class="pre">4</span></code></p>
@@ -356,7 +536,8 @@ for <code class="docutils literal notranslate"><span class="pre">kernel_random_t
 <section id="files-of-a-kernel-potential">
 <h2>Files of a kernel potential<a class="headerlink" href="#files-of-a-kernel-potential" title="Permalink to this heading"></a>
 </h2>
-<p>A kernel fit (<code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>) writes, besides the files of a linear fit:</p>
+<p>A kernel fit (<code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>) writes, besides the files of a linear fit and the files of a scan of
+the penalties (<a class="reference internal" href="#diagnostics-and-files">Diagnostics and files</a>):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">lammps_&lt;descriptor&gt;_kernl_params.pot</span></code>: the header and the weights (linear
 weights, the block of the 2-body kernel and of the ZBL if any, kernel
@@ -369,7 +550,7 @@ factors of the products), <code class="docutils literal notranslate"><span class
 <code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">5</span></code> it also holds <span class="math notranslate nohighlight">\(\varepsilon\)</span>, <code class="docutils literal notranslate"><span class="pre">kernel_epsilon</span></code> and
 the median of <span class="math notranslate nohighlight">\(|\mathbf{D}|\)</span> (<code class="docutils literal notranslate"><span class="pre">MILADY-LAMMPS</span></code> evaluates with
 <span class="math notranslate nohighlight">\(\varepsilon\)</span> and prints the three when it reads the file), and with
-<code class="docutils literal notranslate"><span class="pre">kernel_power</span> <span class="pre">=</span> <span class="pre">2.d0</span></code> the matrix <span class="math notranslate nohighlight">\(\mathbf{P}\)</span> of Eq. <a class="reference internal" href="#equation-kpos">(3)</a>
+<code class="docutils literal notranslate"><span class="pre">kernel_power</span> <span class="pre">=</span> <span class="pre">2.d0</span></code> the matrix <span class="math notranslate nohighlight">\(\mathbf{P}\)</span> of Eq. <a class="reference internal" href="#equation-kpos">(4)</a>
 in place of the sparse points.</p></li>
 </ul>
 <p>Both files, together with <code class="docutils literal notranslate"><span class="pre">cutoff_params.xml</span></code> (and the files of the
@@ -387,10 +568,691 @@ since that date needs a <code class="docutils literal notranslate"><span class="
 one stops with a message about the number of details in the <code class="docutils literal notranslate"><span class="pre">.pot</span></code>.</p>
 </div>
 </section>
+<section id="chemistry-of-the-kernel">
+<h2>Chemistry of the kernel<a class="headerlink" href="#chemistry-of-the-kernel" title="Permalink to this heading"></a>
+</h2>
+<p>By default the kernel does not know the species: one vector of kernel weights
+serves every atom, and the chemistry of the model is that of the descriptor.
+Since 2026-12-22 the kernel weights can depend on the species <span class="math notranslate nohighlight">\(\mu_a\)</span> of
+the atom <span class="math notranslate nohighlight">\(a\)</span>:</p>
+<div class="math notranslate nohighlight" id="equation-kchem">
+<span class="eqno">(8)<a class="headerlink" href="#equation-kchem" title="Permalink to this equation"></a></span>\[E_a = E^{\rm lin}_a + \sum_{k=1}^{M} A_{\mu_a k}\, \varphi_k(\mathbf{D}_a)\]</div>
+<p>with <span class="math notranslate nohighlight">\(\varphi_k\)</span> the <span class="math notranslate nohighlight">\(M\)</span> features of the kernel (one per sparse
+point, or the random features) and <span class="math notranslate nohighlight">\(S\)</span> the number of species. The fit
+stays linear: the kernel block of the design matrix has one column per weight
+(<a class="reference internal" href="#fit-of-the-kernel-weights">Fit of the kernel weights</a>).</p>
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_chemistry">
+<span id="cmdoption-arg-kernel-chemistry"></span><span class="sig-name descname"><span class="pre">kernel_chemistry</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_chemistry" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> and <span class="math notranslate nohighlight">\(k_2\)</span> option. The matrix <span class="math notranslate nohighlight">\(\mathbf{A}\)</span> of
+Eq. <a class="reference internal" href="#equation-kchem">(8)</a>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'shared'</span></code>: <span class="math notranslate nohighlight">\(A_{\mu k} = w_k\)</span>, one weight per
+feature. The kernel of the previous sections, unchanged.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'diagonal'</span></code>: <span class="math notranslate nohighlight">\(A_{\mu k} = w_k\)</span> if the sparse
+point <span class="math notranslate nohighlight">\(k\)</span> was taken from an atom of species <span class="math notranslate nohighlight">\(\mu\)</span>, zero
+otherwise. An atom sees the sparse points of its own species only. Each
+species has its own centring and scaling of the points and, with
+<code class="docutils literal notranslate"><span class="pre">kernel_type</span> <span class="pre">=</span> <span class="pre">5</span></code>, its own <span class="math notranslate nohighlight">\(\varepsilon\)</span>. It needs sparse points
+(<code class="docutils literal notranslate"><span class="pre">kernel_type</span></code> 1, 4 or 5).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'multihead'</span></code>: <span class="math notranslate nohighlight">\(A_{\mu k} = w_{\mu k}\)</span>, one
+weight vector per species on the same features: <span class="math notranslate nohighlight">\(S M\)</span> kernel
+weights. The form for the random features.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'low_rank'</span></code>:
+<span class="math notranslate nohighlight">\(A_{\mu k} = \sum_{q=1}^{Q} U_{\mu q} B_{q k}\)</span>, with
+<span class="math notranslate nohighlight">\(\mathbf{U}\)</span> fixed before the fit (<code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span></code>) and
+<span class="math notranslate nohighlight">\(Q\)</span> = <code class="docutils literal notranslate"><span class="pre">kernel_chem_rank</span></code>: <span class="math notranslate nohighlight">\(Q M\)</span> kernel weights. With
+<span class="math notranslate nohighlight">\(Q = 1\)</span> it is <code class="docutils literal notranslate"><span class="pre">'shared'</span></code>, with <span class="math notranslate nohighlight">\(Q = S\)</span> it is
+<code class="docutils literal notranslate"><span class="pre">'multihead'</span></code>.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">'shared'</span></code>, <code class="docutils literal notranslate"><span class="pre">'diagonal'</span></code> and <code class="docutils literal notranslate"><span class="pre">'multihead'</span></code> are meant for a few species
+(up to 4 or 5); <code class="docutils literal notranslate"><span class="pre">'low_rank'</span></code> is the form for many species.</p>
+<p>With a descriptor that holds one block per central species (ACE with
+<code class="docutils literal notranslate"><span class="pre">ace_chem</span> <span class="pre">=</span> <span class="pre">1</span></code>), an atom already uses the sparse points of its species
+only: <code class="docutils literal notranslate"><span class="pre">'diagonal'</span></code> is then the same model, evaluated on the points and on
+the block of the species, hence faster in <code class="docutils literal notranslate"><span class="pre">MILADY-LAMMPS</span></code>. With a
+descriptor that does not see the central atom (bispectrum SO4),
+<code class="docutils literal notranslate"><span class="pre">'diagonal'</span></code> and <code class="docutils literal notranslate"><span class="pre">'multihead'</span></code> are new models: the kernel part of the
+energy of an atom depends on its species.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'shared'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_chem_rank">
+<span id="cmdoption-arg-kernel-chem-rank"></span><span class="sig-name descname"><span class="pre">kernel_chem_rank</span></span><span class="sig-prename descclassname"> <span class="pre">(integer)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_chem_rank" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option, <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'low_rank'</span></code>. The number <span class="math notranslate nohighlight">\(Q\)</span>
+of weight vectors shared by the species, at most the number of species.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_chem_rank</span> <span class="pre">=</span> <span class="pre">0</span></code>: the smaller of the number of species and 4</p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_chem_projection">
+<span id="cmdoption-arg-kernel-chem-projection"></span><span class="sig-name descname"><span class="pre">kernel_chem_projection</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_chem_projection" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> and <span class="math notranslate nohighlight">\(k_2\)</span> option, <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'low_rank'</span></code>. Where
+the chemical directions come from. <span class="math notranslate nohighlight">\(\mathbf{U}\)</span> always starts with the
+constant vector; its other columns are the directions below,
+orthonormalised in their order.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span> <span class="pre">=</span> <span class="pre">'preconditioned_target_svd'</span></code>: computed by the
+selection of the sparse points and written to
+<code class="docutils literal notranslate"><span class="pre">kernel_chem_basis.dat</span></code>, which the fit reads. With <span class="math notranslate nohighlight">\(\mathbf{X}_\mu\)</span>
+the kernel features summed over the atoms of species <span class="math notranslate nohighlight">\(\mu\)</span> of each
+configuration and <span class="math notranslate nohighlight">\(\mathbf{r}\)</span> the residual of the energies after
+the linear fit, the directions are the left singular vectors of
+<span class="math notranslate nohighlight">\(\mathbf{G}_c^{-1/2}\, \mathbf{H}\, \mathbf{G}_k^{-1/2}\)</span>, with
+<span class="math notranslate nohighlight">\(H_{\mu k} = (\mathbf{X}_\mu^T \mathbf{r})_k\)</span>,
+<span class="math notranslate nohighlight">\((G_c)_{\mu\nu} = \mathrm{Tr}(\mathbf{X}_\mu^T \mathbf{X}_\nu)\)</span> and
+<span class="math notranslate nohighlight">\(\mathbf{G}_k = \sum_\mu \mathbf{X}_\mu^T \mathbf{X}_\mu\)</span>. The
+selection needs the potential of the linear fit
+(<code class="docutils literal notranslate"><span class="pre">kernel_linear_pot</span></code>, by default the <code class="docutils literal notranslate"><span class="pre">&lt;descriptor&gt;_snap1_params.pot</span></code> that
+the first phase of the run writes: the run then makes this linear fit whatever
+<code class="docutils literal notranslate"><span class="pre">kernel_linear_fit</span></code> says). It needs sparse points.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span> <span class="pre">=</span> <span class="pre">'regression_svd'</span></code>: the left singular vectors
+of the weights <span class="math notranslate nohighlight">\(\mathbf{A}\)</span> of a former fit made with
+<code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'multihead'</span></code> (its file <code class="docutils literal notranslate"><span class="pre">kernel_chem_weights.dat</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">kernel_chem_file</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span> <span class="pre">=</span> <span class="pre">'properties'</span></code>: the principal components of
+four properties of the elements (period, position in the period,
+covalent radius, ionization energy). No file is needed.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span> <span class="pre">=</span> <span class="pre">'file'</span></code>: columns read from
+<code class="docutils literal notranslate"><span class="pre">kernel_chem_file</span></code> (first line: number of species and number of
+columns; then one row per species).</p></li>
+</ul>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span> <span class="pre">=</span> <span class="pre">'preconditioned_target_svd'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_chem_file">
+<span id="cmdoption-arg-kernel-chem-file"></span><span class="sig-name descname"><span class="pre">kernel_chem_file</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_chem_file" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. The file read by <code class="docutils literal notranslate"><span class="pre">kernel_chem_projection</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_chem_file</span> <span class="pre">=</span> <span class="pre">''</span></code>: the default name of each projection</p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_chem_share">
+<span id="cmdoption-arg-kernel-chem-share"></span><span class="sig-name descname"><span class="pre">kernel_chem_share</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_chem_share" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_1\)</span> option. The share of the sparse points of each species, one
+number per species in the order of <code class="docutils literal notranslate"><span class="pre">chemical_elements</span></code>, for instance
+<code class="docutils literal notranslate"><span class="pre">kernel_chem_share</span> <span class="pre">=</span> <span class="pre">"0.25</span> <span class="pre">0.25</span> <span class="pre">0.5"</span></code>. The selection of <code class="docutils literal notranslate"><span class="pre">kernel_dump</span></code> is
+then made species by species: a species receives its share of
+<code class="docutils literal notranslate"><span class="pre">np_kernel_ref</span></code> among its atoms of <code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code> and its share of
+<code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code> among all its atoms.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_chem_share</span> <span class="pre">=</span> <span class="pre">''</span></code>: one selection for all the species; each
+species gets the points that fall on its atoms</p>
+</dd>
+</dl>
+
+<p>The selection writes the species of the atom of each sparse point and the
+median of <span class="math notranslate nohighlight">\(|\mathbf{D}|\)</span> of each species in <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>. A fit
+with a <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span></code> other than <code class="docutils literal notranslate"><span class="pre">'shared'</span></code> writes a <code class="docutils literal notranslate"><span class="pre">kernel.xml</span></code>
+that carries them (version 2 of its layout), for <code class="docutils literal notranslate"><span class="pre">'multihead'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'low_rank'</span></code> the weights <span class="math notranslate nohighlight">\(A_{\mu k}\)</span> of every species in the <code class="docutils literal notranslate"><span class="pre">.pot</span></code>
+of <code class="docutils literal notranslate"><span class="pre">MILADY-LAMMPS</span></code>, and the file <code class="docutils literal notranslate"><span class="pre">kernel_chem_weights.dat</span></code>. Such a
+potential needs a <code class="docutils literal notranslate"><span class="pre">MILADY-LAMMPS</span></code> of 2026-12-22 or later: an older one stops
+with a message about the version of <code class="docutils literal notranslate"><span class="pre">kernel.xml</span></code>.</p>
+</section>
+<section id="fit-of-the-kernel-weights">
+<span id="sec-kernel-fit"></span><h2>Fit of the kernel weights<a class="headerlink" href="#fit-of-the-kernel-weights" title="Permalink to this heading"></a>
+</h2>
+<p>The fit is a ridge regression on the rows of the database: one row per energy, per force
+component and per stress component of the training configurations, weighted by the weights
+<span class="math notranslate nohighlight">\(\Omega\)</span> of <code class="docutils literal notranslate"><span class="pre">db_model.in</span></code>. The design matrix has two blocks of columns:</p>
+<ul class="simple">
+<li><p>the linear block <span class="math notranslate nohighlight">\(\Phi_L\)</span>: the intercept, the descriptor and, if any, the 2-body block
+(<span class="math notranslate nohighlight">\(p_L\)</span> columns, weights <span class="math notranslate nohighlight">\(\mathbf{w}_L\)</span>);</p></li>
+<li><p>the kernel block <span class="math notranslate nohighlight">\(\Phi_K\)</span>: the kernel features (<span class="math notranslate nohighlight">\(p_K\)</span> columns, weights
+<span class="math notranslate nohighlight">\(\mathbf{b}\)</span>; <span class="math notranslate nohighlight">\(p_K = M\)</span> for <code class="docutils literal notranslate"><span class="pre">kernel_chemistry</span> <span class="pre">=</span> <span class="pre">'shared'</span></code>).</p></li>
+</ul>
+<p><span class="math notranslate nohighlight">\(P = p_L + p_K\)</span> is the number of parameters. The potential files do not depend on the way
+the weights are fitted: every option of this section gives the same <code class="docutils literal notranslate"><span class="pre">.pot</span></code> and <code class="docutils literal notranslate"><span class="pre">kernel.xml</span></code>
+layout, and <code class="docutils literal notranslate"><span class="pre">MILADY-LAMMPS</span></code> is not concerned.</p>
+<section id="one-objective-two-penalties">
+<h3>One objective, two penalties<a class="headerlink" href="#one-objective-two-penalties" title="Permalink to this heading"></a>
+</h3>
+<p>Every fit minimizes one objective with one penalty per block, for the two blocks together or one
+after the other. Each weighted block is divided by a scale and its weights are multiplied by it,</p>
+<div class="math notranslate nohighlight" id="equation-kscaled">
+<span class="eqno">(9)<a class="headerlink" href="#equation-kscaled" title="Permalink to this equation"></a></span>\[\bar\Phi_L = \frac{\Omega^{1/2}\Phi_L}{a_L},\quad
+\bar\Phi_K = \frac{\Omega^{1/2}\Phi_K}{a_K},\quad
+\bar{\mathbf{y}} = \Omega^{1/2}\mathbf{y},\quad
+\bar{\mathbf{w}}_L = a_L\, \mathbf{w}_L,\quad
+\bar{\mathbf{b}} = a_K\, \mathbf{b}\]</div>
+<p>and the objective is</p>
+<div class="math notranslate nohighlight" id="equation-kfit">
+<span class="eqno">(10)<a class="headerlink" href="#equation-kfit" title="Permalink to this equation"></a></span>\[J = \left\| \bar{\mathbf{y}} - \bar\Phi_L \bar{\mathbf{w}}_L - \bar\Phi_K \bar{\mathbf{b}} \right\|^2
+    + \eta_L^2\, \| \bar{\mathbf{w}}_L \|^2 + \eta_K^2\, \| \bar{\mathbf{b}} \|^2\]</div>
+<p><span class="math notranslate nohighlight">\(\eta_L\)</span> and <span class="math notranslate nohighlight">\(\eta_K\)</span> are the penalties of the scaled blocks; in the units of the
+weights of the potential they are <span class="math notranslate nohighlight">\(\eta_L a_L\)</span> and <span class="math notranslate nohighlight">\(\eta_K a_K\)</span>. Two options choose
+the fit: <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scaling</span></code> sets the scales and the options that give the penalties, and
+<code class="docutils literal notranslate"><span class="pre">kernel_fit</span></code> sets the way <span class="math notranslate nohighlight">\(J\)</span> is minimized. Their defaults are the fit of <code class="docutils literal notranslate"><span class="pre">MILADY</span></code>
+before 2026-12-23, called the former fit below.</p>
+<table class="colwidths-given docutils align-default" id="id1">
+<caption>
+<span class="caption-text">The three values of <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scaling</span></code>. <span class="math notranslate nohighlight">\(\lambda\)</span> is <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code>.</span><a class="headerlink" href="#id1" title="Permalink to this table"></a>
+</caption>
+<colgroup>
+<col style="width: 18%">
+<col style="width: 14%">
+<col style="width: 30%">
+<col style="width: 38%">
+</colgroup>
+<thead>
+<tr class="row-odd">
+<th class="head"><p>value</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(a_L\)</span>, <span class="math notranslate nohighlight">\(a_K\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\eta_L\)</span>, <span class="math notranslate nohighlight">\(\eta_K\)</span></p></th>
+<th class="head"><p>penalty on <span class="math notranslate nohighlight">\(\mathbf{w}_L\)</span> and <span class="math notranslate nohighlight">\(\mathbf{b}\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even">
+<td><p><code class="docutils literal notranslate"><span class="pre">'legacy'</span></code> (default)</p></td>
+<td><p>1, 1</p></td>
+<td><p><span class="math notranslate nohighlight">\(\sqrt{\lambda}\)</span>, <span class="math notranslate nohighlight">\(\lambda\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\lambda \|\mathbf{w}_L\|^2 + \lambda^2 \|\mathbf{b}\|^2\)</span></p></td>
+</tr>
+<tr class="row-odd">
+<td><p><code class="docutils literal notranslate"><span class="pre">'absolute'</span></code></p></td>
+<td><p>1, 1</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lambda_linear</span></code>, <code class="docutils literal notranslate"><span class="pre">lambda_kernel</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(\eta_L^2 \|\mathbf{w}_L\|^2 + \eta_K^2 \|\mathbf{b}\|^2\)</span></p></td>
+</tr>
+<tr class="row-even">
+<td><p><code class="docutils literal notranslate"><span class="pre">'relative'</span></code></p></td>
+<td><p>Eq. <a class="reference internal" href="#equation-karms">(14)</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lambda_linear</span></code>, <code class="docutils literal notranslate"><span class="pre">lambda_kernel</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\((\eta_L a_L)^2 \|\mathbf{w}_L\|^2 + (\eta_K a_K)^2 \|\mathbf{b}\|^2\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>The former fit: one key for the two penalties.</strong> The scales are 1 and one option,
+<code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code>, gives both penalties: <span class="math notranslate nohighlight">\(\eta_L^2 = \lambda\)</span> and <span class="math notranslate nohighlight">\(\eta_K = \lambda\)</span>.
+The blocks are fitted one after the other. Stage 1 fits the linear block alone on the targets,</p>
+<div class="math notranslate nohighlight" id="equation-kstage1">
+<span class="eqno">(11)<a class="headerlink" href="#equation-kstage1" title="Permalink to this equation"></a></span>\[\left( \Phi_L^\top \Omega\, \Phi_L + \lambda\, \mathbf{I} \right) \mathbf{w}_L = \Phi_L^\top \Omega\, \mathbf{y}\]</div>
+<p>and stage 2 fits the kernel weights on the residual
+<span class="math notranslate nohighlight">\(\mathbf{r} = \mathbf{y} - \Phi_L \mathbf{w}_L\)</span>, the linear weights being kept:</p>
+<div class="math notranslate nohighlight" id="equation-kstage2">
+<span class="eqno">(12)<a class="headerlink" href="#equation-kstage2" title="Permalink to this equation"></a></span>\[\mathbf{b} = \arg\min_{\mathbf{b}}\ \left\| \Omega^{1/2} (\mathbf{r} - \Phi_K \mathbf{b}) \right\|^2 + \lambda^2 \|\mathbf{b}\|^2\]</div>
+<p><strong>What a penalty does.</strong> With <span class="math notranslate nohighlight">\(s_i\)</span> and <span class="math notranslate nohighlight">\(t_i\)</span> the singular values of
+<span class="math notranslate nohighlight">\(\bar\Phi_L\)</span> and <span class="math notranslate nohighlight">\(\bar\Phi_K\)</span>, the two stages multiply the components of the targets
+along the singular vectors by</p>
+<div class="math notranslate nohighlight" id="equation-kfilter">
+<span class="eqno">(13)<a class="headerlink" href="#equation-kfilter" title="Permalink to this equation"></a></span>\[\frac{s_i}{s_i^2 + \eta_L^2} \quad \text{(linear block)}, \qquad
+\frac{t_i}{t_i^2 + \eta_K^2} \quad \text{(kernel block)}\]</div>
+<p>A penalty damps the directions of its block whose singular value is below it. In the former fit
+<code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> is therefore a threshold on <span class="math notranslate nohighlight">\(s_i^2\)</span> in stage 1 and on <span class="math notranslate nohighlight">\(t_i\)</span> in stage
+2, with three consequences:</p>
+<ul class="simple">
+<li><p>stage 1 depends on the scale of the descriptor, since <span class="math notranslate nohighlight">\(s_i^2\)</span> grows as
+<span class="math notranslate nohighlight">\(|\mathbf{D}|^2\)</span>. On a W-H-C database the median of <span class="math notranslate nohighlight">\(|\mathbf{D}|\)</span> is
+<span class="math notranslate nohighlight">\(1.05 \times 10^4\)</span> for the bispectrum SO4 and 1.22 for kACE: <code class="docutils literal notranslate"><span class="pre">lambda_krr</span> <span class="pre">=</span> <span class="pre">1.d-3</span></code>
+leaves the linear fit of the first unchanged to five digits and removes linear directions of
+the second, which the kernel cannot give back since <span class="math notranslate nohighlight">\(\mathbf{w}_L\)</span> is kept. With kACE
+keep <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> at <code class="docutils literal notranslate"><span class="pre">1.d-6</span></code> or below;</p></li>
+<li><p>in stage 2 only <span class="math notranslate nohighlight">\(\lambda/\sigma^2\)</span> matters for the kernels that <code class="docutils literal notranslate"><span class="pre">sigma_kernel</span></code>
+multiplies: <code class="docutils literal notranslate"><span class="pre">sigma_kernel</span></code> is not an independent parameter of the former fit;</p></li>
+<li><p>the two blocks receive <span class="math notranslate nohighlight">\(\lambda\)</span> and <span class="math notranslate nohighlight">\(\lambda^2\)</span>, two scales from one option, and
+the linear weights never see the kernel.</p></li>
+</ul>
+<p><strong>One key per block, relative to its columns.</strong> <code class="docutils literal notranslate"><span class="pre">'absolute'</span></code> keeps the scales at 1 and reads
+the two penalties from their own options. <code class="docutils literal notranslate"><span class="pre">'relative'</span></code> also divides each block by the
+root-mean-square norm of its columns,</p>
+<div class="math notranslate nohighlight" id="equation-karms">
+<span class="eqno">(14)<a class="headerlink" href="#equation-karms" title="Permalink to this equation"></a></span>\[a_L = \frac{\| \Omega^{1/2} \Phi_L \|_F}{\sqrt{p_L}}, \qquad
+a_K = \frac{\| \Omega^{1/2} \Phi_K \|_F}{\sqrt{p_K}}\]</div>
+<p>The singular values of each scaled block then have a root mean square of 1, and <span class="math notranslate nohighlight">\(\eta\)</span> is a
+threshold relative to them: the same value means the same thing for two descriptors or two
+kernels, and multiplying the descriptor or <code class="docutils literal notranslate"><span class="pre">sigma_kernel</span></code> by a factor changes nothing in the
+predictions. The two scales differ by orders of magnitude: <span class="math notranslate nohighlight">\(a_L = 1.6 \times 10^7\)</span> and
+<span class="math notranslate nohighlight">\(a_K = 6.2 \times 10^3\)</span> on a W database with the bispectrum SO4, 805 and 1279 on W-H-C with
+kACE. The log of the fit prints them.</p>
+</section>
+<section id="three-strategies">
+<h3>Three strategies<a class="headerlink" href="#three-strategies" title="Permalink to this heading"></a>
+</h3>
+<p><code class="docutils literal notranslate"><span class="pre">kernel_fit</span></code> sets the way <span class="math notranslate nohighlight">\(J\)</span> is minimized.</p>
+<ul>
+<li>
+<p><code class="docutils literal notranslate"><span class="pre">'sequential'</span></code>: the two stages above with the penalties of <span class="math notranslate nohighlight">\(J\)</span>,</p>
+<div class="math notranslate nohighlight" id="equation-kseq">
+<span class="eqno">(15)<a class="headerlink" href="#equation-kseq" title="Permalink to this equation"></a></span>\[\bar{\mathbf{w}}_L = \arg\min_{\mathbf{w}}\ \| \bar{\mathbf{y}} - \bar\Phi_L \mathbf{w} \|^2 + \eta_L^2 \|\mathbf{w}\|^2, \qquad
+\bar{\mathbf{b}} = \arg\min_{\mathbf{b}}\ \| \bar{\mathbf{y}} - \bar\Phi_L \bar{\mathbf{w}}_L - \bar\Phi_K \mathbf{b} \|^2 + \eta_K^2 \|\mathbf{b}\|^2\]</div>
+<p>It is not the minimum of <span class="math notranslate nohighlight">\(J\)</span>: the linear weights are fitted as if there were no kernel.</p>
+</li>
+<li>
+<p><code class="docutils literal notranslate"><span class="pre">'one_stage_joint'</span></code>: the minimum of <span class="math notranslate nohighlight">\(J\)</span>, as one least-squares problem,</p>
+<div class="math notranslate nohighlight" id="equation-kone">
+<span class="eqno">(16)<a class="headerlink" href="#equation-kone" title="Permalink to this equation"></a></span>\[\begin{split}\begin{bmatrix} \bar\Phi_L &amp; \bar\Phi_K \\ \eta_L \mathbf{I} &amp; \mathbf{0} \\ \mathbf{0} &amp; \eta_K \mathbf{I} \end{bmatrix}
+\begin{bmatrix} \bar{\mathbf{w}}_L \\ \bar{\mathbf{b}} \end{bmatrix} \simeq
+\begin{bmatrix} \bar{\mathbf{y}} \\ \mathbf{0} \\ \mathbf{0} \end{bmatrix}\end{split}\]</div>
+</li>
+<li>
+<p><code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code>: the same minimum, by elimination of the linear weights. With the QR
+factorization of the regularized linear block applied to the rest,</p>
+<div class="math notranslate nohighlight" id="equation-ktwoqr">
+<span class="eqno">(17)<a class="headerlink" href="#equation-ktwoqr" title="Permalink to this equation"></a></span>\[\begin{split}\begin{bmatrix} \bar\Phi_L \\ \eta_L \mathbf{I} \end{bmatrix} = \mathbf{Q}_s \begin{bmatrix} \mathbf{R}_s \\ \mathbf{0} \end{bmatrix}, \qquad
+\mathbf{Q}_s^\top \begin{bmatrix} \bar\Phi_K \\ \mathbf{0} \end{bmatrix} = \begin{bmatrix} \tilde\Phi_1 \\ \tilde\Phi_2 \end{bmatrix}, \qquad
+\mathbf{Q}_s^\top \begin{bmatrix} \bar{\mathbf{y}} \\ \mathbf{0} \end{bmatrix} = \begin{bmatrix} \tilde{\mathbf{y}}_1 \\ \tilde{\mathbf{y}}_2 \end{bmatrix}\end{split}\]</div>
+<p>the kernel weights solve a ridge problem on what the linear block does not explain, and the
+linear weights follow:</p>
+<div class="math notranslate nohighlight" id="equation-ktwo">
+<span class="eqno">(18)<a class="headerlink" href="#equation-ktwo" title="Permalink to this equation"></a></span>\[\begin{split}\begin{bmatrix} \tilde\Phi_2 \\ \eta_K \mathbf{I} \end{bmatrix} \bar{\mathbf{b}} \simeq \begin{bmatrix} \tilde{\mathbf{y}}_2 \\ \mathbf{0} \end{bmatrix}, \qquad
+\mathbf{R}_s\, \bar{\mathbf{w}}_L = \tilde{\mathbf{y}}_1 - \tilde\Phi_1 \bar{\mathbf{b}}\end{split}\]</div>
+<p>Unlike <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code>, the kernel is fitted on its columns with their linear part removed,
+and the linear weights are corrected for the kernel.</p>
+</li>
+</ul>
+<p>The two joint strategies give the same weights (within <span class="math notranslate nohighlight">\(10^{-10}\)</span> on a W fit);
+<code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code> scans <span class="math notranslate nohighlight">\(\eta_K\)</span> cheaply. With <code class="docutils literal notranslate"><span class="pre">'legacy'</span></code>, <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code> is the
+former fit, Eqs. <a class="reference internal" href="#equation-kstage1">(11)</a> and <a class="reference internal" href="#equation-kstage2">(12)</a>.</p>
+</section>
+<section id="how-it-is-computed">
+<h3>How it is computed<a class="headerlink" href="#how-it-is-computed" title="Permalink to this heading"></a>
+</h3>
+<p>With the default options the code of the former fit runs, bit for bit. Any other value of
+<code class="docutils literal notranslate"><span class="pre">kernel_fit</span></code>, <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scaling</span></code> or <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan</span></code> calls the code of 2026-12-23,
+which reads the rows once: an LQ factorization of the weighted, scaled design matrix
+(ScaLAPACK) gives one triangular factor <span class="math notranslate nohighlight">\(\mathbf{R}\)</span> of size <span class="math notranslate nohighlight">\((P+1) \times (P+1)\)</span>,</p>
+<div class="math notranslate nohighlight" id="equation-krfac">
+<span class="eqno">(19)<a class="headerlink" href="#equation-krfac" title="Permalink to this equation"></a></span>\[\mathbf{R}^\top \mathbf{R} = [\bar\Phi_L\ \ \bar\Phi_K\ \ \bar{\mathbf{y}}]^\top [\bar\Phi_L\ \ \bar\Phi_K\ \ \bar{\mathbf{y}}]\]</div>
+<p>Every problem above keeps its solution when the rows are replaced by the <span class="math notranslate nohighlight">\(P + 1\)</span> rows of
+<span class="math notranslate nohighlight">\(\mathbf{R}\)</span>: after one pass over the database each solve costs <span class="math notranslate nohighlight">\(O(P^3)\)</span>, whatever
+the number of rows, and no normal equation is formed. This code needs the ScaLAPACK path and
+sets <code class="docutils literal notranslate"><span class="pre">scalapack_driver</span> <span class="pre">=</span> <span class="pre">.true.</span></code> itself, with a line in the log. It stops with a message if
+<code class="docutils literal notranslate"><span class="pre">mld_regularization_type</span> <span class="pre">=</span> <span class="pre">1</span></code> (the former scan of <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code>: use <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan</span></code>)
+or <code class="docutils literal notranslate"><span class="pre">mld_fit_type</span> <span class="pre">=</span> <span class="pre">5</span></code> or <code class="docutils literal notranslate"><span class="pre">6</span></code> is asked with it.</p>
+</section>
+<section id="the-scan-of-the-penalties">
+<h3>The scan of the penalties<a class="headerlink" href="#the-scan-of-the-penalties" title="Permalink to this heading"></a>
+</h3>
+<p>With <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan</span></code> other than <code class="docutils literal notranslate"><span class="pre">'none'</span></code> the two penalties are chosen by the run:</p>
+<ol class="arabic simple">
+<li><p><strong>The grid</strong> is logarithmic. <code class="docutils literal notranslate"><span class="pre">kernel_ridge_grid</span> <span class="pre">=</span> <span class="pre">'independent'</span></code>: <code class="docutils literal notranslate"><span class="pre">lambda_linear_number</span></code>
+values of <span class="math notranslate nohighlight">\(\eta_L\)</span> between <code class="docutils literal notranslate"><span class="pre">lambda_linear_min</span></code> and <code class="docutils literal notranslate"><span class="pre">lambda_linear_max</span></code>, times
+<code class="docutils literal notranslate"><span class="pre">lambda_kernel_number</span></code> values of <span class="math notranslate nohighlight">\(\eta_K\)</span>. <code class="docutils literal notranslate"><span class="pre">'fixed_ratio'</span></code>: the values of
+<span class="math notranslate nohighlight">\(\eta_L\)</span>, and <span class="math notranslate nohighlight">\(\eta_K = \rho\, \eta_L\)</span> for each <span class="math notranslate nohighlight">\(\rho\)</span> of
+<code class="docutils literal notranslate"><span class="pre">lambda_ratio_list</span></code>.</p></li>
+<li><p><strong>The held-out configurations.</strong> A share <code class="docutils literal notranslate"><span class="pre">kernel_ridge_validation</span></code> of the training
+configurations is left out, drawn from their index: the same draw on any number of MPI ranks,
+all the rows of a configuration together. Every point of the grid is fitted on the other
+configurations and its errors are computed on both sets.</p></li>
+<li><p><strong>The candidates.</strong> A point whose condition number <span class="math notranslate nohighlight">\(\kappa_L\)</span> or <span class="math notranslate nohighlight">\(\kappa_K\)</span>
+(Eq. <a class="reference internal" href="#equation-kkappa">(20)</a>) exceeds <code class="docutils literal notranslate"><span class="pre">kernel_ridge_kappa_max</span></code> is not a candidate: there the
+weights lose their digits in double precision, the errors of the point change from one run to
+the next, and they can be the lowest of the grid by accident.</p></li>
+<li><p><strong>The selection.</strong> The candidate with the lowest <code class="docutils literal notranslate"><span class="pre">kernel_ridge_select</span></code> on the held-out
+configurations is kept, and refitted on all the training configurations.</p></li>
+</ol>
+<p><code class="docutils literal notranslate"><span class="pre">'spectral'</span></code> computes the singular values and vectors once and obtains every point from the
+filter factors of Eq. <a class="reference internal" href="#equation-kfilter">(13)</a>: once for the whole grid with <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code>, once
+per value of <span class="math notranslate nohighlight">\(\eta_L\)</span> with <code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code> (any number of <span class="math notranslate nohighlight">\(\eta_K\)</span>), once per
+ratio with <code class="docutils literal notranslate"><span class="pre">'one_stage_joint'</span></code>, which therefore needs <code class="docutils literal notranslate"><span class="pre">kernel_ridge_grid</span> <span class="pre">=</span> <span class="pre">'fixed_ratio'</span></code>.
+<code class="docutils literal notranslate"><span class="pre">'direct'</span></code> solves each point; it gives the same weights and serves as a check.</p>
+<p>The log reports the selected point, the number of points that are not candidates, and a
+selected point on the border of the grid (widen the range then).</p>
+</section>
+<section id="diagnostics-and-files">
+<h3>Diagnostics and files<a class="headerlink" href="#diagnostics-and-files" title="Permalink to this heading"></a>
+</h3>
+<p>At the final penalties the log gives:</p>
+<ul>
+<li><p>the effective number of parameters <span class="math notranslate nohighlight">\(d_{\rm eff}\)</span>, the trace of the matrix that maps the
+targets on the predictions (<span class="math notranslate nohighlight">\(\sum_i \sigma_i^2 / (\sigma_i^2 + \eta^2)\)</span> for one block):
+between 0 and <span class="math notranslate nohighlight">\(P\)</span>;</p></li>
+<li>
+<p>the condition numbers of the regularized blocks,</p>
+<div class="math notranslate nohighlight" id="equation-kkappa">
+<span class="eqno">(20)<a class="headerlink" href="#equation-kkappa" title="Permalink to this equation"></a></span>\[\kappa = \sqrt{ \frac{\sigma_{\max}^2 + \eta^2}{\sigma_{\min}^2 + \eta^2} }\]</div>
+<p><span class="math notranslate nohighlight">\(\kappa_L\)</span> of the linear block and <span class="math notranslate nohighlight">\(\kappa_K\)</span> of the kernel block (with
+<code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code>, of the kernel block after the elimination; with <code class="docutils literal notranslate"><span class="pre">'one_stage_joint'</span></code>,
+one number for the two blocks together). A warning is printed if one of them exceeds
+<code class="docutils literal notranslate"><span class="pre">kernel_ridge_kappa_max</span></code>;</p>
+</li>
+<li><p>the difference between the weights of the spectral and of the direct solve, a check of the
+arithmetic.</p></li>
+</ul>
+<p>Two files are written besides those of the former fit:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan.dat</span></code> (scan): one line per point of the grid with <span class="math notranslate nohighlight">\(\eta_L\)</span>,
+<span class="math notranslate nohighlight">\(\eta_K\)</span>, the penalties in the units of the weights, <span class="math notranslate nohighlight">\(d_{\rm eff}\)</span>,
+<span class="math notranslate nohighlight">\(\kappa_L\)</span>, <span class="math notranslate nohighlight">\(\kappa_K\)</span>, the RMSE of the energies per atom, of the forces and of
+the stresses on the training and on the held-out configurations, and the two weighted losses;
+the last line gives the selected point. A value of -1 means not computed (a direct scan
+computes <span class="math notranslate nohighlight">\(\kappa\)</span> for its candidates only) or no such row.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_spectrum.dat</span></code> (<code class="docutils literal notranslate"><span class="pre">kernel_write_spectrum</span></code>): the singular values at the final
+penalties.</p></li>
+</ul>
+</section>
+<section id="options-of-the-fit">
+<h3>Options of the fit<a class="headerlink" href="#options-of-the-fit" title="Permalink to this heading"></a>
+</h3>
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_fit">
+<span id="cmdoption-arg-kernel-fit"></span><span class="sig-name descname"><span class="pre">kernel_fit</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_fit" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. The strategy (<a class="reference internal" href="#three-strategies">Three strategies</a>): <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code>,
+<code class="docutils literal notranslate"><span class="pre">'one_stage_joint'</span></code> or <code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_fit</span> <span class="pre">=</span> <span class="pre">'sequential'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_ridge_scaling">
+<span id="cmdoption-arg-kernel-ridge-scaling"></span><span class="sig-name descname"><span class="pre">kernel_ridge_scaling</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_ridge_scaling" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. The scales and the penalties (<a class="reference internal" href="#one-objective-two-penalties">One objective, two penalties</a>):
+<code class="docutils literal notranslate"><span class="pre">'legacy'</span></code> (<code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code>), <code class="docutils literal notranslate"><span class="pre">'absolute'</span></code> or <code class="docutils literal notranslate"><span class="pre">'relative'</span></code> (<code class="docutils literal notranslate"><span class="pre">lambda_linear</span></code>,
+<code class="docutils literal notranslate"><span class="pre">lambda_kernel</span></code>).</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scaling</span> <span class="pre">=</span> <span class="pre">'legacy'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_ridge_scan">
+<span id="cmdoption-arg-kernel-ridge-scan"></span><span class="sig-name descname"><span class="pre">kernel_ridge_scan</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_ridge_scan" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. <code class="docutils literal notranslate"><span class="pre">'none'</span></code>: one fit at <code class="docutils literal notranslate"><span class="pre">lambda_linear</span></code>, <code class="docutils literal notranslate"><span class="pre">lambda_kernel</span></code> (at
+<code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> with <code class="docutils literal notranslate"><span class="pre">'legacy'</span></code>); <code class="docutils literal notranslate"><span class="pre">'direct'</span></code>: one solve per point of the grid;
+<code class="docutils literal notranslate"><span class="pre">'spectral'</span></code>: every point from one set of singular value decompositions
+(<a class="reference internal" href="#the-scan-of-the-penalties">The scan of the penalties</a>). A scan needs <code class="docutils literal notranslate"><span class="pre">'absolute'</span></code> or <code class="docutils literal notranslate"><span class="pre">'relative'</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan</span> <span class="pre">=</span> <span class="pre">'none'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_ridge_grid">
+<span id="cmdoption-arg-kernel-ridge-grid"></span><span class="sig-name descname"><span class="pre">kernel_ridge_grid</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_ridge_grid" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. <code class="docutils literal notranslate"><span class="pre">'independent'</span></code>: every <span class="math notranslate nohighlight">\(\eta_L\)</span> with every <span class="math notranslate nohighlight">\(\eta_K\)</span>;
+<code class="docutils literal notranslate"><span class="pre">'fixed_ratio'</span></code>: <span class="math notranslate nohighlight">\(\eta_K = \rho\, \eta_L\)</span> for each <span class="math notranslate nohighlight">\(\rho\)</span> of
+<code class="docutils literal notranslate"><span class="pre">lambda_ratio_list</span></code> (or <code class="docutils literal notranslate"><span class="pre">lambda_ratio</span></code>).</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_ridge_grid</span> <span class="pre">=</span> <span class="pre">'independent'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_ridge_select">
+<span id="cmdoption-arg-kernel-ridge-select"></span><span class="sig-name descname"><span class="pre">kernel_ridge_select</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_ridge_select" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. The criterion of the selection, computed on the held-out configurations:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">'force'</span></code>, <code class="docutils literal notranslate"><span class="pre">'energy'</span></code>, <code class="docutils literal notranslate"><span class="pre">'stress'</span></code>: the RMSE of the forces, of the energies per atom,
+of the stresses. <code class="docutils literal notranslate"><span class="pre">'energy'</span></code> alone gives up the forces;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'balanced'</span></code>: the geometric mean of the three RMSE (of those present). It does not depend
+on the units or on the weights, and can trade the forces for the energy;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'loss'</span></code>: the weighted loss of the fit,
+<span class="math notranslate nohighlight">\(\left( \sum_m \omega_m r_m^2 / \sum_m \omega_m \right)^{1/2}\)</span>. It follows the
+weights of <code class="docutils literal notranslate"><span class="pre">db_model.in</span></code>: a class weighted as a constraint decides it;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'auto'</span></code>: <code class="docutils literal notranslate"><span class="pre">'force'</span></code> when the held-out configurations have force rows, <code class="docutils literal notranslate"><span class="pre">'balanced'</span></code>
+otherwise.</p></li>
+</ul>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_ridge_select</span> <span class="pre">=</span> <span class="pre">'auto'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_ridge_validation">
+<span id="cmdoption-arg-kernel-ridge-validation"></span><span class="sig-name descname"><span class="pre">kernel_ridge_validation</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_ridge_validation" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. Share of the training configurations held out during a scan, between 0
+and 1. With a few hundred configurations the default leaves a few tens of them: raise it, or
+check the selected point in <code class="docutils literal notranslate"><span class="pre">kernel_ridge_scan.dat</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_ridge_validation</span> <span class="pre">=</span> <span class="pre">0.1d0</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_ridge_kappa_max">
+<span id="cmdoption-arg-kernel-ridge-kappa-max"></span><span class="sig-name descname"><span class="pre">kernel_ridge_kappa_max</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_ridge_kappa_max" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. The largest condition number <span class="math notranslate nohighlight">\(\kappa_L\)</span>, <span class="math notranslate nohighlight">\(\kappa_K\)</span> of a
+candidate of the selection (Eq. <a class="reference internal" href="#equation-kkappa">(20)</a>). The defaults were measured on W-H-C,
+ethanol and a five-element alloy, with the bispectrum SO4 and kACE, by running each scan
+several times. The runs of a two-stage scan agree on the held-out errors of the candidates
+within <span class="math notranslate nohighlight">\(6 \times 10^{-4}\)</span> with the bound at <span class="math notranslate nohighlight">\(10^{12}\)</span>; they differ by up to 12 %
+with <span class="math notranslate nohighlight">\(10^{13}\)</span> and by 80 % with <span class="math notranslate nohighlight">\(10^{14}\)</span>. The runs of a sequential or of a
+one-stage scan agree within <span class="math notranslate nohighlight">\(4 \times 10^{-5}\)</span> up to <span class="math notranslate nohighlight">\(10^{14}\)</span>. <code class="docutils literal notranslate"><span class="pre">MILADY</span></code> stops
+with a message if no point of the grid is a candidate. <code class="docutils literal notranslate"><span class="pre">kernel_ridge_kappa_max</span> <span class="pre">=</span> <span class="pre">0.d0</span></code>
+removes the check.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">1.d12</span></code> with <code class="docutils literal notranslate"><span class="pre">kernel_fit</span> <span class="pre">=</span> <span class="pre">'two_stage_joint'</span></code>, <code class="docutils literal notranslate"><span class="pre">1.d14</span></code> with <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'one_stage_joint'</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-lambda_linear">
+<span id="cmdoption-arg-lambda-linear"></span><span id="cmdoption-arg-lambda_kernel"></span><span id="cmdoption-arg-lambda-kernel"></span><span class="sig-name descname"><span class="pre">lambda_linear</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">lambda_kernel</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-lambda_linear" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> options. <span class="math notranslate nohighlight">\(\eta_L\)</span> and <span class="math notranslate nohighlight">\(\eta_K\)</span> of a fit without a scan
+(<code class="docutils literal notranslate"><span class="pre">'absolute'</span></code> or <code class="docutils literal notranslate"><span class="pre">'relative'</span></code>).</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">1.d-4</span></code> for both</p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-lambda_linear_min">
+<span id="cmdoption-arg-lambda-linear-min"></span><span id="cmdoption-arg-lambda_linear_max"></span><span id="cmdoption-arg-lambda-linear-max"></span><span id="cmdoption-arg-lambda_linear_number"></span><span id="cmdoption-arg-lambda-linear-number"></span><span id="cmdoption-arg-real"></span><span id="cmdoption-arg-integer"></span><span class="sig-name descname"><span class="pre">lambda_linear_min</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">lambda_linear_max</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">lambda_linear_number</span></span><span class="sig-prename descclassname"> <span class="pre">(real</span></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">real</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">integer)</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-arg-lambda_linear_min" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> options. The grid of <span class="math notranslate nohighlight">\(\eta_L\)</span>: <code class="docutils literal notranslate"><span class="pre">lambda_linear_number</span></code> values, logarithmic,
+from <code class="docutils literal notranslate"><span class="pre">lambda_linear_min</span></code> to <code class="docutils literal notranslate"><span class="pre">lambda_linear_max</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">1.d-12</span></code>, <code class="docutils literal notranslate"><span class="pre">1.d0</span></code>, <code class="docutils literal notranslate"><span class="pre">17</span></code>. Builds of the afternoon of 2026-12-23 had <code class="docutils literal notranslate"><span class="pre">1.d-8</span></code>,
+too high for the W databases</p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-lambda_kernel_min">
+<span id="cmdoption-arg-lambda-kernel-min"></span><span id="cmdoption-arg-lambda_kernel_max"></span><span id="cmdoption-arg-lambda-kernel-max"></span><span id="cmdoption-arg-lambda_kernel_number"></span><span id="cmdoption-arg-lambda-kernel-number"></span><span id="cmdoption-arg-0"></span><span id="cmdoption-arg-1"></span><span class="sig-name descname"><span class="pre">lambda_kernel_min</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">lambda_kernel_max</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">lambda_kernel_number</span></span><span class="sig-prename descclassname"> <span class="pre">(real</span></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">real</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">integer)</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-arg-lambda_kernel_min" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> options. The grid of <span class="math notranslate nohighlight">\(\eta_K\)</span> with <code class="docutils literal notranslate"><span class="pre">kernel_ridge_grid</span> <span class="pre">=</span> <span class="pre">'independent'</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">1.d-12</span></code>, <code class="docutils literal notranslate"><span class="pre">1.d0</span></code>, <code class="docutils literal notranslate"><span class="pre">17</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-lambda_ratio">
+<span id="cmdoption-arg-lambda-ratio"></span><span id="cmdoption-arg-lambda_ratio_list"></span><span id="cmdoption-arg-lambda-ratio-list"></span><span class="sig-name descname"><span class="pre">lambda_ratio</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">lambda_ratio_list</span></span><span class="sig-prename descclassname"> <span class="pre">(real)</span></span><a class="headerlink" href="#cmdoption-arg-lambda_ratio" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> options. The ratios <span class="math notranslate nohighlight">\(\rho = \eta_K / \eta_L\)</span> of
+<code class="docutils literal notranslate"><span class="pre">kernel_ridge_grid</span> <span class="pre">=</span> <span class="pre">'fixed_ratio'</span></code>: one value, or a list of up to 64 values, which has
+precedence, for instance <code class="docutils literal notranslate"><span class="pre">lambda_ratio_list</span> <span class="pre">=</span> <span class="pre">1.d-2,</span> <span class="pre">1.d-1,</span> <span class="pre">1.d0,</span> <span class="pre">1.d1,</span> <span class="pre">1.d2</span></code>.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">lambda_ratio</span> <span class="pre">=</span> <span class="pre">1.d0</span></code>, no list</p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_write_spectrum">
+<span id="cmdoption-arg-kernel-write-spectrum"></span><span id="cmdoption-arg-kernel_write_effective_rank"></span><span id="cmdoption-arg-kernel-write-effective-rank"></span><span id="cmdoption-arg-kernel_write_condition_number"></span><span id="cmdoption-arg-kernel-write-condition-number"></span><span class="sig-name descname"><span class="pre">kernel_write_spectrum</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">kernel_write_effective_rank</span></span><span class="sig-prename descclassname"></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">kernel_write_condition_number</span></span><span class="sig-prename descclassname"> <span class="pre">(logical)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_write_spectrum" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> options. The diagnostics at the final penalties (<a class="reference internal" href="#diagnostics-and-files">Diagnostics and files</a>).</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">.true.</span></code></p>
+</dd>
+</dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-arg-kernel_fit_engine">
+<span id="cmdoption-arg-kernel-fit-engine"></span><span class="sig-name descname"><span class="pre">kernel_fit_engine</span></span><span class="sig-prename descclassname"> <span class="pre">(character)</span></span><a class="headerlink" href="#cmdoption-arg-kernel_fit_engine" title="Permalink to this definition"></a>
+</dt>
+<dd>
+<p><span class="math notranslate nohighlight">\(k_2\)</span> option. <code class="docutils literal notranslate"><span class="pre">'auto'</span></code>: the code of the former fit for <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code> with
+<code class="docutils literal notranslate"><span class="pre">'legacy'</span></code> and no scan, the code of 2026-12-23 otherwise; <code class="docutils literal notranslate"><span class="pre">'new'</span></code>: the code of 2026-12-23
+always (the former objective, computed from <span class="math notranslate nohighlight">\(\mathbf{R}\)</span>); <code class="docutils literal notranslate"><span class="pre">'former'</span></code>: the code of
+the former fit, with those three values only.</p>
+<p>Default <code class="docutils literal notranslate"><span class="pre">kernel_fit_engine</span> <span class="pre">=</span> <span class="pre">'auto'</span></code></p>
+</dd>
+</dl>
+
+</section>
+<section id="what-to-use-for-the-fit">
+<h3>What to use for the fit<a class="headerlink" href="#what-to-use-for-the-fit" title="Permalink to this heading"></a>
+</h3>
+<p>Add three lines to the input of the fit:</p>
+<div class="highlight-fortran notranslate">
+<div class="highlight"><pre><span></span><span class="n">kernel_fit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'two_stage_joint'</span><span class="w">       </span><span class="c">! the two blocks together</span>
+<span class="n">kernel_ridge_scaling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'relative'</span><span class="w">    </span><span class="c">! penalties relative to the columns of each block</span>
+<span class="n">kernel_ridge_scan</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'spectral'</span><span class="w">       </span><span class="c">! the two penalties chosen on held-out configurations</span>
+</pre></div>
+</div>
+<p>and leave the other options of this section at their defaults. <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> is then not used.</p>
+<p>Tests of December 2026, on the test configurations (energies in meV/atom, forces in eV/Å). The
+former fit is the best of <code class="docutils literal notranslate"><span class="pre">lambda_krr</span> <span class="pre">=</span> <span class="pre">1.d-3</span></code>, <code class="docutils literal notranslate"><span class="pre">1.d-6</span></code> and <code class="docutils literal notranslate"><span class="pre">1.d-9</span></code> for each error, a choice
+made on the test set; for the W database it is the <code class="docutils literal notranslate"><span class="pre">lambda_krr</span> <span class="pre">=</span> <span class="pre">1.d-8</span></code> tuned by hand. HEA5 is
+a five-element alloy; its energies are given without one class of distorted cells that every fit
+extrapolates.</p>
+<table class="colwidths-given docutils align-default" id="id2">
+<caption>
+<span class="caption-text">Test RMSE of the former fit and of the fit with the three lines above</span><a class="headerlink" href="#id2" title="Permalink to this table"></a>
+</caption>
+<colgroup>
+<col style="width: 22%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 10%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="row-odd">
+<th class="head"><p>database, descriptor</p></th>
+<th class="head"><p>forces, former</p></th>
+<th class="head"><p>forces, joint</p></th>
+<th class="head"><p>change</p></th>
+<th class="head"><p>energy, former</p></th>
+<th class="head"><p>energy, joint</p></th>
+<th class="head"><p>selected <span class="math notranslate nohighlight">\(\eta_L\)</span>, <span class="math notranslate nohighlight">\(\eta_K\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even">
+<td><p>W, BSO4</p></td>
+<td><p>0.1069</p></td>
+<td><p>0.1030</p></td>
+<td><p>−3.6 %</p></td>
+<td><p>5.03</p></td>
+<td><p>5.04</p></td>
+<td><p>6e-12, 1e-12</p></td>
+</tr>
+<tr class="row-odd">
+<td><p>W-H-C, BSO4</p></td>
+<td><p>0.1237</p></td>
+<td><p>0.1171</p></td>
+<td><p>−5.4 %</p></td>
+<td><p>7.82</p></td>
+<td><p>9.05</p></td>
+<td><p>6e-12, 6e-12</p></td>
+</tr>
+<tr class="row-even">
+<td><p>ethanol, BSO4</p></td>
+<td><p>0.0983</p></td>
+<td><p>0.0832</p></td>
+<td><p>−15.3 %</p></td>
+<td><p>2.24</p></td>
+<td><p>1.81</p></td>
+<td><p>3e-8, 1e-6</p></td>
+</tr>
+<tr class="row-odd">
+<td><p>HEA5, BSO4</p></td>
+<td><p>0.4612</p></td>
+<td><p>0.4341</p></td>
+<td><p>−5.9 %</p></td>
+<td><p>40.2</p></td>
+<td><p>32.2</p></td>
+<td><p>1e-6, 2e-7</p></td>
+</tr>
+<tr class="row-even">
+<td><p>W-H-C, kACE</p></td>
+<td><p>0.1404</p></td>
+<td><p>0.1326</p></td>
+<td><p>−5.5 %</p></td>
+<td><p>9.64</p></td>
+<td><p>8.50</p></td>
+<td><p>6e-6, 3e-8</p></td>
+</tr>
+<tr class="row-odd">
+<td><p>ethanol, kACE</p></td>
+<td><p>0.0769</p></td>
+<td><p>0.0675</p></td>
+<td><p>−12.2 %</p></td>
+<td><p>1.80</p></td>
+<td><p>1.60</p></td>
+<td><p>2e-7, 3e-5</p></td>
+</tr>
+<tr class="row-even">
+<td><p>HEA5, kACE</p></td>
+<td><p>0.2969</p></td>
+<td><p>0.2832</p></td>
+<td><p>−4.6 %</p></td>
+<td><p>12.3</p></td>
+<td><p>15.4</p></td>
+<td><p>6e-9, 3e-5</p></td>
+</tr>
+</tbody>
+</table>
+<p>What these tests show:</p>
+<ul class="simple">
+<li><p>The force error is lower on the seven cases, by 4 to 15 %. The energy error follows on four
+of them and does not change on the W database; it is higher on W-H-C with BSO4 (against
+<code class="docutils literal notranslate"><span class="pre">lambda_krr</span> <span class="pre">=</span> <span class="pre">1.d-3</span></code>, whose forces are 22 % worse) and on HEA5 with kACE.</p></li>
+<li><p>The gain comes from fitting the two blocks together: <code class="docutils literal notranslate"><span class="pre">kernel_fit</span> <span class="pre">=</span> <span class="pre">'sequential'</span></code> with the
+same scan only reaches the former fit (−3 to +5 % on the forces).</p></li>
+<li><p>The selected penalties differ by seven orders of magnitude between the databases, although
+they are relative: no fixed value replaces the scan. <span class="math notranslate nohighlight">\(\eta_L = \eta_K = 10^{-3}\)</span>
+without a scan gives 1.2 to 2.6 times the force error of the scan, and 7 times on the W
+database.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_ridge_select</span></code>: the forces never failed. <code class="docutils literal notranslate"><span class="pre">'loss'</span></code> gave a force error 7 % higher on
+the W database, where a class weighted <span class="math notranslate nohighlight">\(2 \times 10^{8}\)</span> decides it; <code class="docutils literal notranslate"><span class="pre">'balanced'</span></code> gave
+one 18 % higher on HEA5 with kACE, where it trades the forces for the energy.</p></li>
+<li><p>Cost: the scan of the 17 × 17 points takes 8 to 38 s on 16 to 64 MPI ranks (927 to 2103 kernel
+columns), after 1 to 15 s for <span class="math notranslate nohighlight">\(\mathbf{R}\)</span>.</p></li>
+</ul>
+<p>Limits:</p>
+<ul class="simple">
+<li><p>The held-out configurations are training configurations. The scan chooses the penalties; it
+cannot see that a test set lies farther from the training set than they do.</p></li>
+<li><p>If the selected point is on the border of the grid (W database above: <span class="math notranslate nohighlight">\(\eta_K\)</span> is the
+lowest of the grid), lower <code class="docutils literal notranslate"><span class="pre">lambda_kernel_min</span></code> or <code class="docutils literal notranslate"><span class="pre">lambda_linear_min</span></code>: the points that
+become too ill-conditioned are left out by <code class="docutils literal notranslate"><span class="pre">kernel_ridge_kappa_max</span></code>.</p></li>
+<li><p>On a plateau of the criterion two runs can select two neighbouring points: the errors are the
+same to six digits, the weights of the <code class="docutils literal notranslate"><span class="pre">.pot</span></code> differ in their fourth digit.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'one_stage_joint'</span></code> gives the errors of <code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code> when its list of ratios holds
+the ratio of the best point; a scan of the two penalties needs only <code class="docutils literal notranslate"><span class="pre">'two_stage_joint'</span></code>.</p></li>
+</ul>
+<p>The measurements are detailed in <code class="docutils literal notranslate"><span class="pre">docs/README_kernels.md</span></code> of MiLaDy (§10).</p>
+</section>
+</section>
 <section id="selections-of-kernel-sparse-points">
 <h2>Selections of kernel sparse points<a class="headerlink" href="#selections-of-kernel-sparse-points" title="Permalink to this heading"></a>
 </h2>
-<p>In <code class="docutils literal notranslate"><span class="pre">Milady</span></code> the selection of sparse points (<code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> and <code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.true.</span></code>)
+<p>In <code class="docutils literal notranslate"><span class="pre">Milady</span></code> the selection of sparse points (the second phase of a kernel fit; alone, a run with
+<code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> and <code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.true.</span></code>)
 is driven by our intuition based on physics considerations
 that some parts of the database are more important than the others.
 For example if we are interested in having nice elastic constants we will make a
@@ -409,7 +1271,7 @@ the candidate atomic descriptors <span class="math notranslate nohighlight">\(\m
 distance to the reference set (sample mean <span class="math notranslate nohighlight">\(\boldsymbol{\mu}\)</span> and
 covariance <span class="math notranslate nohighlight">\(\Sigma\)</span> built from the <code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code> classes):</p>
 <div class="math notranslate nohighlight" id="equation-kmcd">
-<span class="eqno">(7)<a class="headerlink" href="#equation-kmcd" title="Permalink to this equation"></a></span>\[d_\Sigma(\mathbf{D}^{s,a}) = \left[ \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right)^\top \Sigma^{-1} \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right) \right]^{1/2}\]</div>
+<span class="eqno">(21)<a class="headerlink" href="#equation-kmcd" title="Permalink to this equation"></a></span>\[d_\Sigma(\mathbf{D}^{s,a}) = \left[ \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right)^\top \Sigma^{-1} \left( \mathbf{D}^{s,a} - \boldsymbol{\mu} \right) \right]^{1/2}\]</div>
 <p>i.e. the metric of the random Fourier features with <code class="docutils literal notranslate"><span class="pre">kernel_random_type</span> <span class="pre">=</span> <span class="pre">2</span></code> (here
 <span class="math notranslate nohighlight">\(\Sigma\)</span> is the covariance of the pool, see below). The values
 <span class="math notranslate nohighlight">\(d_\Sigma^{2\,p}\)</span>, <span class="math notranslate nohighlight">\(p =\)</span> <code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>, are cut into <span class="math notranslate nohighlight">\(M\)</span> bins of
@@ -429,11 +1291,11 @@ columns (atomic environments) of the atomic design matrix by their statistical
 <span class="math notranslate nohighlight">\(\mathbf{v}_1, \ldots, \mathbf{v}_k\)</span> of that matrix (<span class="math notranslate nohighlight">\(k =\)</span>
 <code class="docutils literal notranslate"><span class="pre">cur_kval</span></code>), the leverage score of column <span class="math notranslate nohighlight">\(j\)</span> is</p>
 <div class="math notranslate nohighlight" id="equation-kcur">
-<span class="eqno">(8)<a class="headerlink" href="#equation-kcur" title="Permalink to this equation"></a></span>\[\pi_j = \frac{1}{k} \sum_{i=1}^{k} \left( v_{ij} \right)^2\]</div>
+<span class="eqno">(22)<a class="headerlink" href="#equation-kcur" title="Permalink to this equation"></a></span>\[\pi_j = \frac{1}{k} \sum_{i=1}^{k} \left( v_{ij} \right)^2\]</div>
 <p>and the columns with the largest <span class="math notranslate nohighlight">\(\pi_j\)</span> are retained as sparse points
 (the <span class="math notranslate nohighlight">\(\pi_j\)</span> sum to one and act as column-sampling probabilities). The
 <code class="docutils literal notranslate"><span class="pre">kernel_dump=4</span></code> variant biases this sampling with the Mahalanobis metric
-<a class="reference internal" href="#equation-kmcd">(7)</a>. The scores are computed from the <span class="math notranslate nohighlight">\(D \times D\)</span> matrix
+<a class="reference internal" href="#equation-kmcd">(21)</a>. The scores are computed from the <span class="math notranslate nohighlight">\(D \times D\)</span> matrix
 <span class="math notranslate nohighlight">\(A A^\top\)</span> of the centred descriptors, never from <span class="math notranslate nohighlight">\(A\)</span> itself, on at most
 <code class="docutils literal notranslate"><span class="pre">kernel_cur_max_atoms</span></code> candidate atoms per pool.</p>
 <p>The selection is distributed over the MPI ranks: each rank keeps only the
@@ -509,8 +1371,9 @@ uses the same parameters as <code class="docutils literal notranslate"><span cla
 <code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code>, <code class="docutils literal notranslate"><span class="pre">classes_for_mcd</span></code> and, optionally, <code class="docutils literal notranslate"><span class="pre">cur_kval</span></code>,
 <code class="docutils literal notranslate"><span class="pre">cur_rval</span></code> and <code class="docutils literal notranslate"><span class="pre">cur_eps</span></code>) together with <code class="docutils literal notranslate"><span class="pre">power_mcd</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code> the bins of <code class="docutils literal notranslate"><span class="pre">kernel_dump=1</span></code>, weighted by the residual of a
-linear fit of the same descriptor (<code class="docutils literal notranslate"><span class="pre">kernel_linear_pot</span></code>). Run the linear fit
-first, in the same database and with the same descriptor and ZBL settings.</p></li>
+linear fit of the same descriptor (<code class="docutils literal notranslate"><span class="pre">kernel_linear_pot</span></code>). In a kernel fit this is
+the linear fit of the first phase of the run. Alone (<code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code>), run the linear
+fit first, in the same database and with the same descriptor and ZBL settings.</p></li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -651,7 +1514,8 @@ Set it to <code class="docutils literal notranslate"><span class="pre">.false.</
 </dt>
 <dd>
 <p><span class="math notranslate nohighlight">\(k_1\)</span> option. <code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code>: the potential file of the linear fit, e.g.
-<code class="docutils literal notranslate"><span class="pre">"../lin/bso4_snap1_params.pot"</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">"../lin/bso4_snap1_params.pot"</span></code>. In a kernel fit the default is the potential that the
+first phase of the run has just written.</p>
 <p>Default <code class="docutils literal notranslate"><span class="pre">&lt;descriptor&gt;_snap1_params.pot</span></code> in the run directory</p>
 </dd>
 </dl>
@@ -672,18 +1536,19 @@ the fit and the potential cheaper.</p></li>
 asked, the test energy error of a W kACE kernel (<span class="math notranslate nohighlight">\(D = 388\)</span>) fell from 7.4 to 5.9 meV/atom,
 while a W BSO4 kernel (<span class="math notranslate nohighlight">\(D = 55\)</span>) stayed at 6.2 to 6.3 meV/atom. Check the convergence on your
 test set.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code> needs a linear fit first. It gave the lowest errors in two cases out of twelve
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_dump=5</span></code> uses the linear fit of the first phase. It gave the lowest errors in two cases out of twelve
 on W and W-H-C (W BSO4 with 4000 points, the energy only; W-H-C kACE with 16 000 points).</p></li>
 <li><p>The selection takes seconds to tens of seconds, the fit minutes: choose the algorithm by the
 errors.</p></li>
-<li><p>Tune <code class="docutils literal notranslate"><span class="pre">sigma_kernel</span></code>, <code class="docutils literal notranslate"><span class="pre">kernel_power</span></code> and <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> for each descriptor before comparing
-descriptors.</p></li>
+<li><p>Tune <code class="docutils literal notranslate"><span class="pre">kernel_power</span></code> and the penalties of the fit for each descriptor before comparing
+descriptors: <code class="docutils literal notranslate"><span class="pre">lambda_krr</span></code> with the former fit, or a scan of the two penalties
+(<a class="reference internal" href="#the-scan-of-the-penalties">The scan of the penalties</a>), which removes that choice.</p></li>
 </ul>
 </section>
 <section id="parallel-runs-and-memory">
-<h2>Parallel runs and memory<a class="headerlink" href="#parallel-runs-and-memory" title="Permalink to this heading"></a>
+<span id="sec-kernel-memory"></span><h2>Parallel runs and memory<a class="headerlink" href="#parallel-runs-and-memory" title="Permalink to this heading"></a>
 </h2>
-<p>Both steps share out the configurations of the database between groups of <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>
+<p>The selection and the fit share out the configurations of the database between groups of <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>
 MPI ranks. A group computes the descriptors of a contiguous block of configurations (in
 <span class="math notranslate nohighlight">\(k_2\)</span>, also their rows of the design matrix); the ranks of a group share the atoms of each
 configuration. The blocks have equal costs, the cost of a configuration being its number of atoms
@@ -733,18 +1598,67 @@ such a build, set <code class="docutils literal notranslate"><span class="pre">j
 <span class="math notranslate nohighlight">\(8\,D\,N_a/P\)</span> bytes (<span class="math notranslate nohighlight">\(N_a\)</span> the training atoms, <span class="math notranslate nohighlight">\(P\)</span> the ranks), and a few
 <span class="math notranslate nohighlight">\(D \times D\)</span> matrices: about 0.5 GB per rank for <span class="math notranslate nohighlight">\(2.4 \times 10^5\)</span> atoms and
 <span class="math notranslate nohighlight">\(D = 1236\)</span>.</p>
-<p>The kernel fit holds the design matrix, one row per energy, force and stress component
-(<span class="math notranslate nohighlight">\(N_\mathrm{obs}\)</span> rows) and one column per linear parameter and per sparse point. Use
-<code class="docutils literal notranslate"><span class="pre">scalapack_driver=.true.</span></code>: without it the whole matrix is on every rank and the solve runs on
-rank 0. With it, a rank needs about</p>
-<div class="math notranslate nohighlight">
-\[8\, M\, N_\mathrm{obs}\, (p + 5) / P \quad \text{bytes},\]</div>
-<p><span class="math notranslate nohighlight">\(p\)</span> being <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code>: each rank keeps the rows of its group, and the solve holds
-about five distributed copies of the kernel block. Add about 1 GB per rank with BSO4 and 1.5 GB
-with kACE (GB of <span class="math notranslate nohighlight">\(2^{30}\)</span> bytes, as <code class="docutils literal notranslate"><span class="pre">ML:</span> <span class="pre">memory</span></code> prints them). Example: 7950 points,
-<span class="math notranslate nohighlight">\(N_\mathrm{obs} = 304\,094\)</span> (W database), 32 ranks, <code class="docutils literal notranslate"><span class="pre">procs_per_file=4</span></code>: 5.1 GB by the
-formula, a peak of 5.9 GB per rank. To fit more points, add ranks, or give each rank more memory
-(fewer ranks per node).</p>
+<p>A fit holds the design matrix, one row per energy, force and stress component
+(<span class="math notranslate nohighlight">\(N_\mathrm{obs}\)</span> rows) and one column per parameter (<span class="math notranslate nohighlight">\(N_\mathrm{par}\)</span>: the linear
+parameters and, for a kernel, the sparse points): <span class="math notranslate nohighlight">\(W = 8\,N_\mathrm{par}\,N_\mathrm{obs}\)</span>
+bytes. With <code class="docutils literal notranslate"><span class="pre">scalapack_driver=.true.</span></code>, <span class="math notranslate nohighlight">\(s\)</span> the share of the rows that the group of a rank
+computes (<code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code><span class="math notranslate nohighlight">\(/P\)</span>; 1 with the default, one group) and <span class="math notranslate nohighlight">\(J\)</span> the
+derivatives of one configuration (<code class="docutils literal notranslate"><span class="pre">jacobian_chunk_gb</span></code>), a fit goes through four stages:</p>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 14%">
+<col style="width: 30%">
+<col style="width: 56%">
+</colgroup>
+<thead>
+<tr class="row-odd">
+<th class="head"><p>stage</p></th>
+<th class="head"><p>memory of a rank</p></th>
+<th class="head"><p>what is held</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even">
+<td><p>build</p></td>
+<td><p><span class="math notranslate nohighlight">\(s\,W + W/P + J\)</span></p></td>
+<td><p>the rows of the group on each of its ranks, the distributed matrix, the derivatives of
+the configuration being computed</p></td>
+</tr>
+<tr class="row-odd">
+<td><p>gather</p></td>
+<td><p><span class="math notranslate nohighlight">\(2\,s\,W + W/P\)</span></p></td>
+<td><p>the rows of the group are sent to the distributed matrix from a copy</p></td>
+</tr>
+<tr class="row-even">
+<td><p>solve</p></td>
+<td><p><span class="math notranslate nohighlight">\(s\,W + c\,W/P\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(c\)</span> distributed copies: 3 for a linear model, 6 (and 0.07 GB) for the kernel fit
+<code class="docutils literal notranslate"><span class="pre">kernel_fit</span> <span class="pre">=</span> <span class="pre">'sequential'</span></code> without scan, 3 for the other kernel fits
+(<a class="reference internal" href="#fit-of-the-kernel-weights">Fit of the kernel weights</a>)</p></td>
+</tr>
+<tr class="row-odd">
+<td><p>test</p></td>
+<td><p><span class="math notranslate nohighlight">\(s\,W + (1 + r)\,W/P + J\)</span></p></td>
+<td><p>what the solve left (<span class="math notranslate nohighlight">\(r\)</span> = 1, 3 and 1.5), and the derivatives again</p></td>
+</tr>
+</tbody>
+</table>
+<p>The estimate printed at the start of a run is the largest of the four, plus the memory that the
+run already holds. Three consequences:</p>
+<ul class="simple">
+<li><p>with the default <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code> (one group) every rank holds all the rows: the peak is
+the gather, <span class="math notranslate nohighlight">\(2\,W\)</span> per rank whatever the number of ranks. With <code class="docutils literal notranslate"><span class="pre">procs_per_file=1</span></code> it
+is <span class="math notranslate nohighlight">\((1 + c)\,W/P\)</span>. When another value of <code class="docutils literal notranslate"><span class="pre">procs_per_file</span></code> brings the estimate below
+80 % of its value, the output gives it;</p></li>
+<li><p>without <code class="docutils literal notranslate"><span class="pre">scalapack_driver</span></code> the whole matrix is on every rank and the solve runs on rank 0,
+in <span class="math notranslate nohighlight">\(3\,W\)</span> for a linear model and <span class="math notranslate nohighlight">\(5\,W\)</span> for a kernel;</p></li>
+<li><p>to fit more points, add ranks, or give each rank more memory (fewer ranks per node).</p></li>
+</ul>
+<p>Example (GB of <span class="math notranslate nohighlight">\(2^{30}\)</span> bytes): 7950 points, <span class="math notranslate nohighlight">\(N_\mathrm{obs} = 304\,094\)</span> (W
+database), 32 ranks, <code class="docutils literal notranslate"><span class="pre">procs_per_file=4</span></code>, kernel fit <code class="docutils literal notranslate"><span class="pre">'sequential'</span></code>: <span class="math notranslate nohighlight">\(W\)</span> = 18.1 GB,
+solve stage <span class="math notranslate nohighlight">\((4 + 6)\,W/32\)</span> + 0.07 = 5.7 GB, measured peak 5.9 GB per rank. On the test
+runs of December 2026 (6 to 32 ranks, 0.3 to 1.1 GB of design matrix) the estimate is within
+17 % of the measured peak.</p>
 </section>
 </section>
 

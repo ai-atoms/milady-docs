@@ -117,89 +117,26 @@
 <p>Here we provide an example of input file to perform kernel noise ML
 (KNML) fit for W. The relevant files are provided in
 <code class="docutils literal notranslate"><span class="pre">examples/kernel_poly_w_bso4</span></code>.</p>
-<p>For the models like kernel are performed using <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>. However,
-any kernel fit requires one pre-processing step, which actually are two
-:). Here are listed all three:</p>
+<p>A kernel fit is one run, <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>. The run chains three phases
+(<a class="reference internal" href="../ml/kernels.html#sec-kernel-one-run"><span class="std std-ref">One run</span></a>), each one releasing its memory before the next:</p>
 <ol class="arabic simple">
-<li><p>perfrom a LML fit with the same descriptor that you intend to perform
-kernel fit: <code class="docutils literal notranslate"><span class="pre">ml_type=0</span></code></p></li>
-<li><p>get the representative environements from your
-databases:<code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code>. Those atomic environements will define your
-kernel.</p></li>
-<li><p>perform the kernel fit: <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>.</p></li>
+<li><p>a LML fit with the same descriptor, which writes the linear potential
+<code class="docutils literal notranslate"><span class="pre">bso4_snap1_params.pot</span></code>;</p></li>
+<li><p>the selection of the representative atomic environments of the
+database, the sparse points that define the kernel: <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code>;</p></li>
+<li><p>the kernel fit, which writes the kernel potential
+<code class="docutils literal notranslate"><span class="pre">bso4_kernl_params.pot</span></code> and <code class="docutils literal notranslate"><span class="pre">kernel.xml</span></code>.</p></li>
 </ol>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>All these steps should be run in the same directory. Lets take, one by one.</p>
+<p>Until December 2026 these were three runs in the same directory, with three
+input files (<code class="docutils literal notranslate"><span class="pre">ml_type=0</span></code>, <code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> with
+<code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.true.</span></code>, then <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>). The input file of the
+third run is the input file of the one run.</p>
 </div>
 <p>Problem: we want a kernel fit based on BSO4 descriptor, for W.</p>
-<p>The input of each step are stored in <code class="docutils literal notranslate"><span class="pre">vacancy.ml_01</span></code>,
-<code class="docutils literal notranslate"><span class="pre">vacancy.ml_02</span></code> and <code class="docutils literal notranslate"><span class="pre">vacancy.ml_03</span></code> files. At each step please copy
-all of them in <code class="docutils literal notranslate"><span class="pre">vacancy.ml</span></code></p>
-<p><strong>1. LML fit</strong> Typical <code class="docutils literal notranslate"><span class="pre">ml</span></code> file <code class="docutils literal notranslate"><span class="pre">vacancy.ml_01</span></code> file:</p>
-<div class="highlight-fortran notranslate">
-<div class="highlight"><pre><span></span><span class="p">&amp;</span><span class="n">input_ml</span>
-<span class="n">debug</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
-
-
-<span class="c">!ML model</span>
-<span class="n">ml_type</span><span class="o">=</span><span class="mi">0</span><span class="w">               </span><span class="c">!set 0 to perform the fit using basis functions</span>
-<span class="n">mld_order</span><span class="o">=</span><span class="mi">1</span><span class="w">            </span><span class="c">!set 1 for linear regression</span>
-<span class="n">mld_fit_type</span><span class="o">=</span><span class="mi">4</span><span class="w">         </span><span class="c">!lapack full SVD with rank estimation</span>
-<span class="n">desc_forces</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w">      </span><span class="c">!set true to fit the forces</span>
-
-<span class="c">!Define your system</span>
-<span class="n">fix_no_of_elements</span><span class="o">=</span><span class="mi">1</span><span class="w">    </span><span class="c">!the number of chemical species in the system</span>
-<span class="n">chemical_elements</span><span class="o">=</span><span class="s2">" W "</span><span class="w"> </span><span class="c">!the system composition, ordered as in DB files</span>
-
-<span class="c">!Descriptor settings</span>
-<span class="n">r_cut</span><span class="o">=</span><span class="mf">4.7d0</span><span class="w">             </span><span class="c">!set the cutoff distace Rc</span>
-<span class="n">descriptor_type</span><span class="o">=</span><span class="mi">9</span><span class="w">       </span><span class="c">!set 9 for bispectrum SO4</span>
-<span class="n">j_max</span><span class="o">=</span><span class="mf">4.0</span><span class="w">               </span><span class="c">!angular moment for bispectrum SO4</span>
-
-<span class="p">&amp;</span><span class="k">end</span>
-</pre></div>
-</div>
-<p><strong>2. Selection of kernel points</strong> The selection in this example is done
-using MCD/Mahalanobis distance. You should define the classes that
-define the MCD class and the exponent Please note: <code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code> and
-<code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.true.</span></code> The content of the file <code class="docutils literal notranslate"><span class="pre">vacancy.ml_02</span></code></p>
-<div class="highlight-fortran notranslate">
-<div class="highlight"><pre><span></span><span class="p">&amp;</span><span class="n">input_ml</span>
-<span class="n">debug</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
-
-<span class="c">!ML model</span>
-<span class="hll"><span class="n">ml_type</span><span class="o">=-</span><span class="mi">2</span><span class="w">                 </span><span class="c">!set -2 to perform kernel selection</span>
-</span><span class="n">mld_order</span><span class="o">=</span><span class="mi">1</span><span class="w">               </span><span class="c">!set 1 for linear regression</span>
-<span class="n">mld_fit_type</span><span class="o">=</span><span class="mi">4</span><span class="w">            </span><span class="c">!lapack full SVD with rank estimation</span>
-<span class="n">desc_forces</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w">         </span><span class="c">!set true to fit the forces</span>
-
-<span class="c">!Define your system</span>
-<span class="n">fix_no_of_elements</span><span class="o">=</span><span class="mi">1</span><span class="w">       </span><span class="c">!the number of chemical species in the system</span>
-<span class="n">chemical_elements</span><span class="o">=</span><span class="s2">" W "</span><span class="w">    </span><span class="c">!the system composition, ordered as in DB files</span>
-
-<span class="c">!Descriptor settings</span>
-<span class="n">r_cut</span><span class="o">=</span><span class="mf">4.7d0</span><span class="w">                </span><span class="c">!set the cutoff distace Rc</span>
-<span class="n">descriptor_type</span><span class="o">=</span><span class="mi">9</span><span class="w">          </span><span class="c">!set 9 for bispectrum SO4</span>
-<span class="n">j_max</span><span class="o">=</span><span class="mf">4.0</span><span class="w">                  </span><span class="c">!angular moment for bispectrum SO4</span>
-
-<span class="hll"><span class="c">!Kernel dump settings</span>
-</span><span class="hll"><span class="n">write_kernel_matrix</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w"> </span><span class="c">!write or not the selected kernel.</span>
-</span><span class="hll"><span class="n">n_pca</span><span class="o">=</span><span class="mi">3</span><span class="w">                    </span><span class="c">!set 3 (default)</span>
-</span><span class="hll"><span class="n">classes_for_mcd</span><span class="o">=</span><span class="s2">"07 08 13"</span><span class="w"> </span><span class="c">!classes used for the MCD reference.</span>
-</span><span class="hll">
-</span><span class="hll"><span class="c">!Choose the classes more close to the bulk, MD bulk, deformed bulk etc</span>
-</span><span class="hll"><span class="n">power_mcd</span><span class="o">=</span><span class="mf">0.05d0</span><span class="w">           </span><span class="c">!exponent used for the grid of selction of kernel.</span>
-</span><span class="hll"><span class="n">np_kernel_ref</span><span class="o">=</span><span class="mi">1000</span><span class="w">         </span><span class="c">!number of proposed points in the MCD class</span>
-</span><span class="hll"><span class="n">np_kernel_full</span><span class="o">=</span><span class="mi">4000</span><span class="w">        </span><span class="c">!number of points outside the MCD class</span>
-</span><span class="hll"><span class="n">kernel_dump</span><span class="o">=</span><span class="mi">2</span><span class="w">              </span><span class="c">!set 2 for MCD/MAHALANOBIS</span>
-</span><span class="p">&amp;</span><span class="k">end</span>
-</pre></div>
-</div>
-<p><strong>3. kernel fit.</strong></p>
-<p>Just change in previous ml file: <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code> and
-<code class="docutils literal notranslate"><span class="pre">write_kernel_matrix=.false.</span></code> and set the characteristic of kernel.
-Let’s look to the <code class="docutils literal notranslate"><span class="pre">vacancy.ml_03</span></code> file.</p>
+<p>The input is the file <code class="docutils literal notranslate"><span class="pre">vacancy.ml</span></code>: the model and the descriptor, the
+options of the selection of the sparse points, and the kernel.</p>
 <div class="highlight-fortran notranslate">
 <div class="highlight"><pre><span></span><span class="p">&amp;</span><span class="n">input_ml</span>
 <span class="n">debug</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
@@ -215,30 +152,59 @@ Let’s look to the <code class="docutils literal notranslate"><span class="pre"
 <span class="n">chemical_elements</span><span class="o">=</span><span class="s2">" W "</span><span class="w">    </span><span class="c">!the system composition, ordered as in DB files</span>
 
 <span class="c">!Descriptor settings</span>
-<span class="n">r_cut</span><span class="o">=</span><span class="mf">4.7d0</span><span class="w">                </span><span class="c">!set the cutoff distace Rc</span>
+<span class="n">r_cut</span><span class="o">=</span><span class="mf">5.0d0</span><span class="w">                </span><span class="c">!set the cutoff distace Rc</span>
 <span class="n">descriptor_type</span><span class="o">=</span><span class="mi">9</span><span class="w">          </span><span class="c">!set 9 for bispectrum SO4</span>
 <span class="n">j_max</span><span class="o">=</span><span class="mf">4.0</span><span class="w">                  </span><span class="c">!angular moment for bispectrum SO4</span>
 
-<span class="c">!Kernel dump settings</span>
-<span class="hll"><span class="n">write_kernel_matrix</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span><span class="w"> </span><span class="c">!write or not the selected kernel.!set 3 (default)</span>
-</span><span class="n">n_pca</span><span class="o">=</span><span class="mi">3</span><span class="w">                    </span><span class="c">!set 3 (default)</span>
-<span class="n">classes_for_mcd</span><span class="o">=</span><span class="s2">"07 08 13"</span><span class="w"> </span><span class="c">!classes used for the MCD reference.</span>
-
-<span class="c">!Choose the classes more close to the bulk, MD bulk, deformed bulk etc</span>
-<span class="n">power_mcd</span><span class="o">=</span><span class="mf">0.05d0</span><span class="w">           </span><span class="c">!exponent used for the grid of selction of kernel.</span>
-<span class="n">np_kernel_ref</span><span class="o">=</span><span class="mi">1000</span><span class="w">         </span><span class="c">!number of proposed points in the MCD class</span>
-<span class="n">np_kernel_full</span><span class="o">=</span><span class="mi">4000</span><span class="w">        </span><span class="c">!number of points outside the MCD class</span>
-<span class="n">kernel_dump</span><span class="o">=</span><span class="mi">3</span><span class="w">              </span><span class="c">!set 3 dump by MCD/MAHALANOBIS</span>
-
-<span class="hll"><span class="c">!Kernel settings</span>
+<span class="hll"><span class="c">!Selection of the sparse points</span>
+</span><span class="hll"><span class="n">n_pca</span><span class="o">=</span><span class="mi">3</span><span class="w">                    </span><span class="c">!set 3 (default)</span>
+</span><span class="hll"><span class="n">classes_for_mcd</span><span class="o">=</span><span class="s2">"07 08 13"</span><span class="w"> </span><span class="c">!classes of the reference pool.</span>
+</span><span class="hll">
+</span><span class="hll"><span class="c">!Choose the classes more close to the bulk, MD bulk, deformed bulk etc</span>
+</span><span class="hll"><span class="n">power_mcd</span><span class="o">=</span><span class="mf">0.05d0</span><span class="w">           </span><span class="c">!exponent used for the grid of selction of kernel.</span>
+</span><span class="hll"><span class="n">np_kernel_ref</span><span class="o">=</span><span class="mi">1000</span><span class="w">         </span><span class="c">!number of points asked from the reference classes</span>
+</span><span class="hll"><span class="n">np_kernel_full</span><span class="o">=</span><span class="mi">4000</span><span class="w">        </span><span class="c">!number of points asked from the whole database</span>
+</span><span class="n">kernel_dump</span><span class="o">=</span><span class="mi">3</span><span class="w">              </span><span class="c">!set 3 for the selection by CUR</span>
+<span class="hll">
+</span><span class="hll"><span class="c">!Kernel settings</span>
 </span><span class="hll"><span class="n">kernel_type</span><span class="o">=</span><span class="mi">4</span><span class="w">              </span><span class="c">!set 4 for polynomial kernel.</span>
 </span><span class="hll"><span class="n">kernel_power</span><span class="o">=</span><span class="mi">4</span><span class="w">             </span><span class="c">!order of polynomial kernel</span>
 </span><span class="hll"><span class="n">length_kernel</span><span class="o">=</span><span class="mf">0.05</span><span class="w">         </span><span class="c">!hyperparameter, test more!</span>
-</span><span class="hll"><span class="n">sigma_kernel</span><span class="o">=</span><span class="mf">0.d0</span><span class="w">          </span><span class="c">!hyperparameter, set 0 in milady</span>
-</span>
+</span><span class="n">sigma_kernel</span><span class="o">=</span><span class="mf">0.d0</span><span class="w">          </span><span class="c">!hyperparameter, set 0 in milady</span>
+
 <span class="p">&amp;</span><span class="k">end</span>
 </pre></div>
 </div>
+<p>Run it on a few MPI ranks, for example <code class="docutils literal notranslate"><span class="pre">mpirun</span> <span class="pre">-np</span> <span class="pre">6</span> <span class="pre">milady_main.exe</span> <span class="pre">&gt;</span> <span class="pre">OUT</span></code>.
+The three phases come one after the other in the output, each under its
+banner, and the memory of a rank is given after each phase has released
+its arrays:</p>
+<div class="highlight-none notranslate">
+<div class="highlight"><pre><span></span>ML: kernel fit in one run, phase 1 of 3: linear fit (bso4_snap1_params.pot)
+ML: memory after the linear fit (released)  max over ranks: VmRSS     0.16 GB   peak VmHWM     0.19 GB
+ML: kernel fit in one run, phase 2 of 3: selection of the sparse points (kernel_dump = 3, kernel_matrix.dat)
+ML: memory after the selection (released)   max over ranks: VmRSS     0.15 GB   peak VmHWM     0.19 GB
+ML: kernel fit in one run, phase 3 of 3: kernel fit
+</pre></div>
+</div>
+<p>The log starts with an estimate of the memory that each phase needs per MPI
+rank and ends with the peak that was measured (lines <code class="docutils literal notranslate"><span class="pre">ML</span> <span class="pre">memory:</span></code>). The
+file <code class="docutils literal notranslate"><span class="pre">OUT</span></code> of the example was made with 6 MPI ranks: 3424 sparse points are
+kept of the 5000 asked, and the largest rank needs 5.6 GB, because this input
+solves without ScaLAPACK; the same lines give the estimate with
+<code class="docutils literal notranslate"><span class="pre">scalapack_driver=.true.</span></code> and <code class="docutils literal notranslate"><span class="pre">procs_per_file=1</span></code>, 2.0 GB
+(<a class="reference internal" href="../ml/kernels.html#sec-kernel-memory"><span class="std std-ref">Parallel runs and memory</span></a>).</p>
+<p>Three options change the phases of the run (<a class="reference internal" href="../ml/kernels.html#sec-kernel-one-run"><span class="std std-ref">One run</span></a>):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_sparse_points_only=.true.</span></code>: the run stops after the
+selection of the sparse points;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_sparse_points_read=.true.</span></code>: the run reads the sparse points
+of an existing <code class="docutils literal notranslate"><span class="pre">kernel_matrix.dat</span></code> and goes to the kernel fit;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kernel_linear_fit=.false.</span></code>: no LML fit before the selection.</p></li>
+</ul>
+<p>To let <code class="docutils literal notranslate"><span class="pre">MILADY</span></code> choose the two penalties of the fit on held-out
+configurations, add the three lines of
+<a class="reference internal" href="../ml/kernels.html#sec-kernel-fit"><span class="std std-ref">What to use for the fit</span></a>.</p>
 </section>
 
 

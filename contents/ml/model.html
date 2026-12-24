@@ -148,7 +148,9 @@ The following options are possible:</p>
 </tr>
 <tr class="row-odd">
 <td><p><code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code></p></td>
-<td><p>Kernel ridge regression</p></td>
+<td><p>Kernel ridge regression, in one run:
+linear fit, selection of the sparse
+points, kernel fit</p></td>
 </tr>
 <tr class="row-even">
 <td><p><code class="docutils literal notranslate"><span class="pre">ml_type=2</span></code></p></td>
@@ -163,8 +165,9 @@ The following options are possible:</p>
 </tr>
 <tr class="row-odd">
 <td><p><code class="docutils literal notranslate"><span class="pre">ml_type=-2</span></code></p></td>
-<td><p>Analyze the data and, if required, make
-a choice of kernel to use in <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code></p></td>
+<td><p>Analyze the data and, if required, select
+the sparse points of a kernel alone (a run
+with <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code> selects them itself)</p></td>
 </tr>
 </tbody>
 </table>

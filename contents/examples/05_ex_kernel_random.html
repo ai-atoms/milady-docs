@@ -115,23 +115,22 @@
 <span id="ex-kernel-random"></span><h1>Kernel regression using a random kernel<a class="headerlink" href="#kernel-regression-using-a-random-kernel" title="Permalink to this heading"></a>
 </h1>
 <p>Here we provide an example of input file to perform kernel noise ML
-(KNML) fit for W using a random kernel, in a single step (unlike the
-polynomial-kernel example above, no separate LML pre-fit or kernel
-point selection step is required here). The relevant files are
-provided in <code class="docutils literal notranslate"><span class="pre">examples/kernel_r_fe_bso4</span></code>.</p>
+(KNML) fit for Fe using random features (<code class="docutils literal notranslate"><span class="pre">kernel_type=7</span></code>). The relevant
+files are provided in <code class="docutils literal notranslate"><span class="pre">examples/kernel_r_fe_bso4</span></code>.</p>
+<p>Like every kernel fit, this is one run, <code class="docutils literal notranslate"><span class="pre">ml_type=1</span></code>. The random
+features need no sparse points, so the run has neither the LML fit nor
+the selection of the sparse points that come before the kernel fit in
+the <a class="reference internal" href="04_ex_kernel.html#ex-kernel-poly"><span class="std std-ref">polynomial-kernel example</span></a>: it draws the
+features and goes to the fit.</p>
 <div class="highlight-fortran notranslate">
 <div class="highlight"><pre><span></span><span class="p">&amp;</span><span class="n">input_ml</span>
 <span class="n">debug</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
 
-<span class="c">!ML mode</span>
-<span class="n">ml_type</span><span class="o">=</span><span class="mi">1</span><span class="w">                  </span><span class="c">!set 1 to perform kernel fit</span>
-<span class="n">mld_order</span><span class="o">=</span><span class="mi">2</span><span class="w">                </span><span class="c">!set 2 for quadratic regression</span>
-
-<span class="n">write_desc</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
-<span class="n">desc_forces</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w">         </span><span class="c">!set true to fit the forces</span>
+<span class="c">!ML model</span>
+<span class="hll"><span class="n">ml_type</span><span class="o">=</span><span class="mi">1</span><span class="w">                  </span><span class="c">!set 1 to perform kernel fit</span>
+</span><span class="n">desc_forces</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w">         </span><span class="c">!set true to fit the forces</span>
 
 <span class="c">!Define your system</span>
-<span class="n">weighted</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span><span class="w">           </span><span class="c">!set true for multicomponent systems</span>
 <span class="n">chemical_elements</span><span class="o">=</span><span class="s2">" Fe "</span><span class="w">   </span><span class="c">!provide the system composition</span>
 
 <span class="c">!Descriptor settings</span>
@@ -139,22 +138,24 @@ provided in <code class="docutils literal notranslate"><span class="pre">example
 <span class="n">descriptor_type</span><span class="o">=</span><span class="mi">9</span><span class="w">          </span><span class="c">!set 9 for bispectrum SO4</span>
 <span class="n">j_max</span><span class="o">=</span><span class="mi">4</span><span class="w">                    </span><span class="c">!angular moment for bispectrum SO4</span>
 
-<span class="c">!Kernel sparsification (if needed)</span>
-<span class="n">write_kernel_matrix</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
-<span class="n">power_mcd</span><span class="o">=</span><span class="mf">0.05d0</span>
-<span class="n">kernel_dump</span><span class="o">=</span><span class="mi">3</span><span class="w">               </span><span class="c">!3 for dump by MCD/MAHALANOBIS</span>
-
 <span class="c">!Kernel settings</span>
-<span class="n">np_kernel_ref</span><span class="o">=</span><span class="mi">2000</span><span class="w">          </span><span class="c">!number of proposed points in the MCD class</span>
-<span class="n">np_kernel_full</span><span class="o">=</span><span class="mi">2000</span><span class="w">         </span><span class="c">!number of points outside the MCD class</span>
-<span class="n">kernel_type</span><span class="o">=</span><span class="mi">7</span><span class="w">               </span><span class="c">!set 7 for a random kernel</span>
-<span class="n">kernel_random_type</span><span class="o">=</span><span class="mi">1</span><span class="w">        </span><span class="c">!1 Fourier features (default), 2 Fourier with the covariance</span>
-<span class="w">                            </span><span class="c">!of the database, 3 products of projections</span>
-<span class="n">sigma_kernel</span><span class="o">=</span><span class="mf">0.02</span>
-
+<span class="hll"><span class="n">kernel_type</span><span class="o">=</span><span class="mi">7</span><span class="w">              </span><span class="c">!set 7 for random features</span>
+</span><span class="hll"><span class="n">kernel_random_type</span><span class="o">=</span><span class="mi">1</span><span class="w">       </span><span class="c">!1 Fourier features (default), 2 Fourier with the covariance</span>
+</span><span class="hll"><span class="w">                           </span><span class="c">!of the database, 3 products of projections</span>
+</span><span class="hll"><span class="n">np_kernel_full</span><span class="o">=</span><span class="mi">2000</span><span class="w">        </span><span class="c">!number of random features</span>
+</span><span class="hll"><span class="n">sigma_kernel</span><span class="o">=</span><span class="mf">0.02</span><span class="w">          </span><span class="c">!amplitude of the features, must be set</span>
+</span><span class="hll"><span class="c">!length_kernel=0.707106    !length scale of the frequencies (the default)</span>
+</span>
 <span class="p">&amp;</span><span class="k">end</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">np_kernel_full</span></code> is here the number of random features: it plays the
+part of the number of sparse points of the other kernels, and sets the
+number of kernel columns of the design matrix. <code class="docutils literal notranslate"><span class="pre">length_kernel</span></code> is the
+parameter to scan (<a class="reference internal" href="../ml/kernels.html#sec-kernel"><span class="std std-ref">Kernels</span></a>).</p>
+<p>As for every fit, the output starts with an estimate of the memory per
+MPI rank (lines <code class="docutils literal notranslate"><span class="pre">ML</span> <span class="pre">memory:</span></code>) and ends with the peak that was measured
+(<a class="reference internal" href="../ml/kernels.html#sec-kernel-memory"><span class="std std-ref">Parallel runs and memory</span></a>).</p>
 </section>
 
 
